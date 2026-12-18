@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: athleos-postgres
+    environment:
+      POSTGRES_USER: athleos
+      POSTGRES_PASSWORD: athleos_dev_password
+      POSTGRES_DB: athleos
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./apps/api/migrations:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7-alpine
+    container_name: athleos-redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:

@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "AthleOS",
+    "slug": "athleos-ai-coach",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "athleos",
+    "splash": {
+      "backgroundColor": "#090B0E"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ae.athleos.app",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "AthleOS reads sleep, HRV, resting heart rate, and steps (read-only) to adapt your daily training volume and recovery.",
+        "NSCameraUsageDescription": "AthleOS uses your camera for free barcode scanning of GCC and international food products."
+      }
+    },
+    "android": {
+      "package": "ae.athleos.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#090B0E"
+      },
+      "permissions": [
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.health.READ_STEPS",
+        "android.permission.CAMERA"
+      ]
+    },
+    "extra": {
+      "supportsRTL": true,
+      "defaultRegion": "me-central-1"
+    }
+  }
+}

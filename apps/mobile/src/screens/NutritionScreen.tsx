@@ -1,0 +1,1164 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Barcode,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChefHat,
+  Clock,
+  Droplets,
+  ExternalLink,
+  ListChecks,
+  Pill,
+  Plus,
+  RefreshCw,
+  Scale,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  Utensils,
+  X,
+} from 'lucide-react';
+import type { FoodRecord, MealLog, PlannedMeal } from '@athleos/shared';
+import { apiRequest } from '../services/api';
+import { MacroRings } from '../components/Visuals';
+import { getRecipeForMeal } from '../data/mealRecipes';
+import { SUPPLEMENT_CATALOG, type SupplementItem } from '../data/supplements';
+
+interface Props {
+  nutritionData: any;
+  onRefresh: () => void;
+}
+
+const SWAP_CATALOG: Record<string, Array<{ nameEn: string; kcal: number; proteinG: number; carbsG: number; fatG: number; tag: string }>> = {
+  breakfast: [
+    { nameEn: 'Greek Yogurt Protein Bowl + Berries & Honey', kcal: 480, proteinG: 42, carbsG: 54, fatG: 10, tag: 'High Protein' },
+    { nameEn: '3-Egg Shakshuka + Sourdough Toast', kcal: 510, proteinG: 34, carbsG: 46, fatG: 20, tag: 'GCC Classic' },
+    { nameEn: 'Whey Protein Oats + Banana & Dates', kcal: 520, proteinG: 40, carbsG: 66, fatG: 11, tag: 'Pre-Workout' },
+    { nameEn: 'Labneh & Zaatar Protein Wrap + Boiled Eggs', kcal: 490, proteinG: 36, carbsG: 44, fatG: 18, tag: 'Quick 5 min' },
+  ],
+  lunch: [
+    { nameEn: 'Grilled Chicken Shawarma Bowl + Garlic Yogurt', kcal: 690, proteinG: 56, carbsG: 68, fatG: 20, tag: 'GCC Favorite' },
+    { nameEn: 'Lean Beef Kabsa + Cucumber Mint Salad', kcal: 720, proteinG: 54, carbsG: 76, fatG: 21, tag: 'High Energy' },
+    { nameEn: 'Grilled Salmon + Basmati Rice & Avocado', kcal: 700, proteinG: 50, carbsG: 64, fatG: 25, tag: 'Omega-3 Rich' },
+    { nameEn: 'Shish Tawook Platter + Roasted Potatoes', kcal: 680, proteinG: 58, carbsG: 66, fatG: 18, tag: 'Lean Gains' },
+  ],
+  dinner: [
+    { nameEn: '220g Ribeye / Sirloin Steak + Sweet Potato Mash', kcal: 660, proteinG: 56, carbsG: 58, fatG: 22, tag: 'Recovery' },
+    { nameEn: 'Grilled Sea Bass + Quinoa & Lemon Greens', kcal: 610, proteinG: 52, carbsG: 54, fatG: 19, tag: 'Clean Cut' },
+    { nameEn: 'High-Protein Chicken Alfredo Pasta (Light)', kcal: 690, proteinG: 54, carbsG: 72, fatG: 18, tag: 'Carb Reload' },
+    { nameEn: 'Tandoori Chicken Skewers + Warm Flatbread', kcal: 640, proteinG: 58, carbsG: 60, fatG: 16, tag: 'High Protein' },
+  ],
+  snack: [
+    { nameEn: 'Double Whey Shake + 3 Medjool Dates', kcal: 340, proteinG: 48, carbsG: 34, fatG: 3, tag: 'Fast Digesting' },
+    { nameEn: 'Almarai High-Protein Milk + Handful Almonds', kcal: 320, proteinG: 32, carbsG: 24, fatG: 11, tag: 'Zero Prep' },
+    { nameEn: 'Cottage Cheese + Pineapple & Honey', kcal: 290, proteinG: 30, carbsG: 30, fatG: 5, tag: 'Night Casein' },
+  ],
+};
+
+export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) => {
+  const [subTab, setSubTab] = useState<'plan' | 'search' | 'diary' | 'supps' | 'grocery'>('plan');
+  const [suppList, setSuppList] = useState<SupplementItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('athleos_custom_supps');
+      const custom: SupplementItem[] = saved ? JSON.parse(saved) : [];
+      return [...SUPPLEMENT_CATALOG, ...custom];
+    } catch {
+      return SUPPLEMENT_CATALOG;
+    }
+  });
+  const [inStackIds, setInStackIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('athleos_stack_ids');
+      return saved ? JSON.parse(saved) : SUPPLEMENT_CATALOG.filter((s) => s.defaultInStack).map((s) => s.id);
+    } catch {
+      return SUPPLEMENT_CATALOG.filter((s) => s.defaultInStack).map((s) => s.id);
+    }
+  });
+  const [takenTodayIds, setTakenTodayIds] = useState<string[]>(() => {
+    try {
+      const key = `athleos_supps_taken_${new Date().toISOString().slice(0, 10)}`;
+      const saved = localStorage.getItem(key);
+      return saved ? JSON.parse(saved) : ['supp-creatine', 'supp-vit-d3k2'];
+    } catch {
+      return ['supp-creatine', 'supp-vit-d3k2'];
+    }
+  });
+  const [expandedSuppId, setExpandedSuppId] = useState<string | null>(null);
+  const [showAddSupp, setShowAddSupp] = useState(false);
+  const [newSuppName, setNewSuppName] = useState('');
+  const [newSuppDose, setNewSuppDose] = useState('');
+  const [newSuppTiming, setNewSuppTiming] = useState('With breakfast');
+  const [mealSlot, setMealSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
+  const [servingGrams, setServingGrams] = useState<number>(200);
+  const [query, setQuery] = useState('');
+  const [barcode, setBarcode] = useState('6281007041123');
+  const [results, setResults] = useState<FoodRecord[]>([]);
+  const [nlInput, setNlInput] = useState('');
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customKcal, setCustomKcal] = useState('450');
+  const [customPro, setCustomPro] = useState('40');
+  const [customCarb, setCustomCarb] = useState('45');
+  const [customFat, setCustomFat] = useState('12');
+  const [swapPickerMeal, setSwapPickerMeal] = useState<PlannedMeal | null>(null);
+  const [openRecipeMealId, setOpenRecipeMealId] = useState<string | null>(null);
+  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
+  const [waterMl, setWaterMl] = useState(1750);
+  const [checkedGrocery, setCheckedGrocery] = useState<string[]>([]);
+  const [toast, setToast] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const mealPlan = nutritionData?.mealPlan;
+  const targets = nutritionData?.targets;
+  const totals = nutritionData?.totals ?? nutritionData?.consumed ?? { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+  const logs: MealLog[] = nutritionData?.logs ?? [];
+  const todayMeals: PlannedMeal[] = mealPlan?.days?.[0]?.meals ?? [];
+
+  const kcalTarget = targets?.caloriesKcal ?? 2900;
+  const proTarget = targets?.proteinG ?? 164;
+  const carbTarget = targets?.carbsG ?? 350;
+  const fatTarget = targets?.fatG ?? 78;
+
+  const kcalRemaining = Math.max(0, kcalTarget - totals.kcal);
+  const kcalPct = Math.min(100, Math.round((totals.kcal / kcalTarget) * 100));
+  const proPct = Math.min(100, Math.round((totals.proteinG / proTarget) * 100));
+  const carbPct = Math.min(100, Math.round((totals.carbsG / carbTarget) * 100));
+  const fatPct = Math.min(100, Math.round((totals.fatG / fatTarget) * 100));
+
+  useEffect(() => {
+    if (subTab === 'search' && results.length === 0) {
+      runSearch('');
+    }
+  }, [subTab]);
+
+  const showNotice = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((curr) => (curr === msg ? '' : curr)), 4000);
+  };
+
+  const runSearch = async (q: string) => {
+    setQuery(q);
+    try {
+      const res = await apiRequest<{ foods: FoodRecord[] }>(`/v1/foods/search?q=${encodeURIComponent(q)}`);
+      setResults(res.foods);
+    } catch (e: any) {
+      showNotice(e.message || 'Search failed');
+    }
+  };
+
+  const runBarcode = async () => {
+    try {
+      const res = await apiRequest<{ foods: FoodRecord[] }>(`/v1/foods/search?barcode=${encodeURIComponent(barcode)}`);
+      setResults(res.foods);
+      showNotice(res.foods.length > 0 ? `Barcode Match: ${res.foods[0].nameEn}` : 'Barcode not found');
+    } catch (e: any) {
+      showNotice(e.message || 'Barcode lookup failed');
+    }
+  };
+
+  const logFoodFromDb = async (food: FoodRecord) => {
+    setBusy(true);
+    try {
+      await apiRequest('/v1/meal-logs', {
+        method: 'POST',
+        body: JSON.stringify({ foodId: food.id, grams: servingGrams, mealSlot, source: 'search' }),
+      });
+      showNotice(`Logged ${servingGrams}g ${food.nameEn} to ${mealSlot}!`);
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Could not log food');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logPlannedMeal = async (meal: PlannedMeal) => {
+    setBusy(true);
+    try {
+      const validSlot = ['breakfast', 'lunch', 'dinner', 'snack', 'suhoor', 'iftar', 'post_taraweeh'].includes(meal.slot)
+        ? meal.slot
+        : 'lunch';
+      await apiRequest('/v1/meal-logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          mealSlot: validSlot,
+          source: 'plan',
+          customName: meal.nameEn,
+          customKcal: meal.kcal,
+          customProteinG: meal.proteinG,
+          customCarbsG: meal.carbsG,
+          customFatG: meal.fatG,
+        }),
+      });
+      showNotice(`Logged "${meal.nameEn}" (+${meal.kcal} kcal, +${meal.proteinG}g P)!`);
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Failed to log planned meal');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logNaturalLanguage = async () => {
+    if (!nlInput.trim()) return;
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ log: MealLog }>('/v1/meal-logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          mealSlot,
+          source: 'ai_text',
+          naturalText: nlInput.trim(),
+        }),
+      });
+      setNlInput('');
+      showNotice(`AI Logged: ${res.log.customName} (${res.log.kcal} kcal · ${res.log.proteinG}g P)`);
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Could not parse food');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logCustomFood = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customName.trim()) return;
+    setBusy(true);
+    try {
+      await apiRequest('/v1/meal-logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          mealSlot,
+          source: 'search',
+          customName: customName.trim(),
+          customKcal: Number(customKcal) || 0,
+          customProteinG: Number(customPro) || 0,
+          customCarbsG: Number(customCarb) || 0,
+          customFatG: Number(customFat) || 0,
+        }),
+      });
+      showNotice(`Logged custom food: ${customName.trim()}!`);
+      setCustomName('');
+      setShowCustomForm(false);
+      onRefresh();
+    } catch (err: any) {
+      showNotice(err.message || 'Failed to log custom food');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteLog = async (id: string) => {
+    try {
+      await apiRequest(`/v1/meal-logs/${id}`, { method: 'DELETE' });
+      showNotice('Removed item from today’s diary');
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Could not delete item');
+    }
+  };
+
+  const toggleCookOrder = async (meal: PlannedMeal) => {
+    const nextMode = meal.mode === 'cook' ? 'order' : 'cook';
+    await apiRequest('/v1/meal-plans/toggle-mode', {
+      method: 'POST',
+      body: JSON.stringify({ dayIndex: 0, mealId: meal.id, mode: nextMode }),
+    });
+    onRefresh();
+  };
+
+  const applySwap = async (
+    meal: PlannedMeal,
+    replacement?: { nameEn: string; kcal: number; proteinG: number; carbsG: number; fatG: number },
+  ) => {
+    setBusy(true);
+    try {
+      await apiRequest('/v1/meal-plans/swap-meal', {
+        method: 'POST',
+        body: JSON.stringify({ dayIndex: 0, mealId: meal.id, replacement }),
+      });
+      setSwapPickerMeal(null);
+      showNotice(replacement ? `Swapped to ${replacement.nameEn}!` : 'Auto-swapped with macro-matched meal (±5%)!');
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Swap failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16 }}>
+      {/* Live Macro Rings & Remaining Fuel */}
+      <div className="card card-hero">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <MacroRings kcalPct={kcalPct} proPct={proPct} carbPct={carbPct} />
+          <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--emerald)', letterSpacing: '0.06em' }}>
+                HALAL · ALLERGY-SAFE
+              </span>
+              <span className="tabular" style={{ fontSize: 11, fontWeight: 800, color: 'var(--lime)' }}>
+                {kcalRemaining} left
+              </span>
+            </div>
+            <div className="display-font tabular" style={{ fontSize: 22, fontWeight: 800, marginTop: 3 }}>
+              {totals.kcal}{' '}
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                / {kcalTarget} kcal
+              </span>
+            </div>
+
+            {/* Individual Macro Progress Bars */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 9 }}>
+              {[
+                { label: 'Protein', val: totals.proteinG, target: proTarget, pct: proPct, color: 'var(--blue)' },
+                { label: 'Carbs', val: totals.carbsG, target: carbTarget, pct: carbPct, color: '#F59E0B' },
+                { label: 'Fat', val: totals.fatG, target: fatTarget, pct: fatPct, color: '#A855F7' },
+              ].map((m) => (
+                <div key={m.label}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700 }}>
+                    <span style={{ color: m.color }}>{m.label}</span>
+                    <span className="tabular">{m.val} / {m.target}g</span>
+                  </div>
+                  <div style={{ height: 4, borderRadius: 99, background: 'rgba(148,163,184,0.16)', marginTop: 2, overflow: 'hidden' }}>
+                    <div style={{ width: `${m.pct}%`, height: '100%', background: m.color, transition: 'width 0.4s ease' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Hydration Strip */}
+        <div
+          style={{
+            marginTop: 12,
+            paddingTop: 10,
+            borderTop: '1px solid rgba(148,163,184,0.14)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#38BDF8' }}>
+            <Droplets size={14} /> Hydration: {(waterMl / 1000).toFixed(2)}L / 3.5L
+          </span>
+          <button
+            className="chip"
+            style={{ padding: '4px 10px', fontSize: 11, borderColor: 'rgba(56,189,248,0.4)', color: '#38BDF8' }}
+            onClick={() => setWaterMl((w) => Math.min(5000, w + 250))}
+          >
+            + 250ml
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-navigation */}
+      <div className="segmented" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+        <button className={subTab === 'plan' ? 'active' : ''} onClick={() => setSubTab('plan')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <Utensils size={11} style={{ marginRight: 2 }} /> Plan
+        </button>
+        <button className={subTab === 'search' ? 'active' : ''} onClick={() => setSubTab('search')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <Search size={11} style={{ marginRight: 2 }} /> Log
+        </button>
+        <button className={subTab === 'diary' ? 'active' : ''} onClick={() => setSubTab('diary')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <ListChecks size={11} style={{ marginRight: 2 }} /> Diary
+        </button>
+        <button className={subTab === 'supps' ? 'active' : ''} onClick={() => setSubTab('supps')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <Pill size={11} style={{ marginRight: 2 }} /> Supps
+        </button>
+        <button className={subTab === 'grocery' ? 'active' : ''} onClick={() => setSubTab('grocery')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <ShoppingBag size={11} style={{ marginRight: 2 }} /> Shop
+        </button>
+      </div>
+
+      {toast && (
+        <div
+          className="pop-burst"
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            color: 'var(--lime-ink)',
+            background: 'var(--lime)',
+            border: '1px solid var(--lime)',
+            padding: '10px 12px',
+            borderRadius: 12,
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* SUBTAB 1: MEAL PLAN + 1-TAP LOG + INTERACTIVE SWAP PICKER */}
+      {subTab === 'plan' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {todayMeals.map((meal) => {
+            const alreadyLogged = logs.some((l) => l.customName === meal.nameEn);
+            const swapOptions = SWAP_CATALOG[meal.slot] ?? SWAP_CATALOG.lunch;
+            const isPickingSwap = swapPickerMeal?.id === meal.id;
+            const isRecipeOpen = openRecipeMealId === meal.id;
+            const recipe = getRecipeForMeal(meal.nameEn, meal.kcal, meal.proteinG, meal.carbsG, meal.fatG);
+
+            return (
+              <div key={meal.id} className="card card-interactive">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                    {meal.slot.replace('_', ' ')} · {recipe.prepMin + recipe.cookMin} min
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      className={`chip ${meal.mode === 'cook' ? 'active' : ''}`}
+                      style={{ padding: '4px 9px', fontSize: 11 }}
+                      onClick={() => toggleCookOrder(meal)}
+                    >
+                      <ChefHat size={11} /> {meal.mode === 'cook' ? 'Cook' : 'Order'}
+                    </button>
+                    <button
+                      className={`chip ${isPickingSwap ? 'active' : ''}`}
+                      style={{ padding: '4px 9px', fontSize: 11 }}
+                      onClick={() => setSwapPickerMeal(isPickingSwap ? null : meal)}
+                    >
+                      <RefreshCw size={11} /> Swap
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 16, fontWeight: 800, marginTop: 6 }}>{meal.nameEn}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                  {recipe.summary}
+                </div>
+                <div className="tabular" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+                  <strong style={{ color: 'var(--lime)' }}>{meal.kcal} kcal</strong> · {meal.proteinG}g P · {meal.carbsG}g C · {meal.fatG}g F ·{' '}
+                  <span style={{ color: '#10B981' }}>{recipe.micros.fiberG}g Fiber</span>
+                </div>
+
+                {/* Action Row: Recipe Guide + 1-Tap Log */}
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button
+                    className={isRecipeOpen ? 'btn btn-blue' : 'btn btn-ghost'}
+                    style={{ flex: 1, padding: '8px 10px', fontSize: 12 }}
+                    onClick={() => setOpenRecipeMealId(isRecipeOpen ? null : meal.id)}
+                  >
+                    <BookOpen size={13} /> {isRecipeOpen ? 'Hide Recipe' : 'How to Cook'}
+                  </button>
+                  <button
+                    className={alreadyLogged ? 'btn btn-ghost' : 'btn btn-lime'}
+                    style={{ flex: 1, padding: '8px 10px', fontSize: 12 }}
+                    disabled={busy}
+                    onClick={() => logPlannedMeal(meal)}
+                  >
+                    <CheckCircle2 size={14} /> {alreadyLogged ? 'Logged ✓' : 'Log Meal'}
+                  </button>
+                  {meal.mode === 'order' && meal.partnerUrl && (
+                    <a
+                      href={meal.partnerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-blue"
+                      style={{ padding: '8px 10px', fontSize: 12, textDecoration: 'none' }}
+                    >
+                      <ExternalLink size={13} />
+                    </a>
+                  )}
+                </div>
+
+                {/* FULL A-TO-Z PRECISION RECIPE, MICROS & COOKING GUIDE */}
+                {isRecipeOpen && (
+                  <div
+                    className="pop-burst"
+                    style={{
+                      marginTop: 12,
+                      padding: 13,
+                      borderRadius: 15,
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border-strong)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12,
+                    }}
+                  >
+                    {/* Prep / Cook / Difficulty Strip */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 700 }}>
+                      <span style={{ color: 'var(--lime)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Clock size={12} /> Prep {recipe.prepMin}m · Cook {recipe.cookMin}m
+                      </span>
+                      <span style={{ color: 'var(--blue)' }}>{recipe.difficulty} · Exact Scale Plan</span>
+                    </div>
+
+                    {/* Hidden-Calorie Guardrail */}
+                    <div
+                      style={{
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        border: '1px solid rgba(245, 158, 11, 0.45)',
+                        borderRadius: 11,
+                        padding: '9px 10px',
+                        fontSize: 11,
+                        lineHeight: 1.45,
+                        color: '#FDE68A',
+                      }}
+                    >
+                      <div style={{ fontWeight: 800, color: 'var(--amber)', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
+                        <AlertTriangle size={12} /> EXACT-CALORIE GUARDRAIL
+                      </div>
+                      {recipe.hiddenCalorieGuardrail}
+                    </div>
+
+                    {/* Full Macros & Micronutrients Breakdown */}
+                    <div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-secondary)', letterSpacing: '0.07em', marginBottom: 6 }}>
+                        MACROS &amp; KEY MICRONUTRIENTS
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                        {[
+                          { k: 'Fiber', v: `${recipe.micros.fiberG}g`, c: '#10B981' },
+                          { k: 'Sodium', v: `${recipe.micros.sodiumMg}mg`, c: '#F59E0B' },
+                          { k: 'Potassium', v: `${recipe.micros.potassiumMg}mg`, c: 'var(--blue)' },
+                          { k: 'Iron', v: `${recipe.micros.ironMg}mg`, c: '#A855F7' },
+                        ].map((m) => (
+                          <div key={m.k} style={{ background: 'var(--bg-elevated)', padding: '6px 4px', borderRadius: 9, textAlign: 'center' }}>
+                            <div style={{ fontSize: 9, color: m.c, fontWeight: 800 }}>{m.k.toUpperCase()}</div>
+                            <div className="tabular" style={{ fontSize: 11, fontWeight: 800, marginTop: 2 }}>{m.v}</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#38BDF8', fontWeight: 700, marginTop: 6 }}>
+                        ★ {recipe.micros.highlight}
+                      </div>
+                    </div>
+
+                    {/* Exact Weighed Ingredients */}
+                    <div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)', letterSpacing: '0.07em', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Scale size={12} /> EXACT WEIGHED INGREDIENTS (NO GUESSING)
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        {recipe.ingredients.map((ing) => (
+                          <div
+                            key={ing.item}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              fontSize: 12,
+                              padding: '6px 9px',
+                              borderRadius: 9,
+                              background: 'var(--bg-elevated)',
+                            }}
+                          >
+                            <span>
+                              {ing.item}
+                              {ing.note && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}> ({ing.note})</span>}
+                            </span>
+                            <strong className="tabular" style={{ color: 'var(--lime)', flexShrink: 0, marginLeft: 8 }}>
+                              {ing.amount}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Step-by-Step Checkable A-to-Z Cooking Instructions */}
+                    <div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', letterSpacing: '0.07em', marginBottom: 6 }}>
+                        A-TO-Z COOKING STEPS (TAP TO CHECK OFF)
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {recipe.steps.map((step, idx) => {
+                          const key = `${meal.id}-${idx}`;
+                          const done = Boolean(checkedSteps[key]);
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }))}
+                              style={{
+                                textAlign: 'left',
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 8,
+                                padding: '8px 9px',
+                                borderRadius: 10,
+                                background: done ? 'rgba(16,185,129,0.14)' : 'var(--bg-elevated)',
+                                border: `1px solid ${done ? '#10B981' : 'var(--border-subtle)'}`,
+                                color: done ? 'var(--text-secondary)' : 'var(--text-primary)',
+                                textDecoration: done ? 'line-through' : 'none',
+                                fontSize: 12,
+                                lineHeight: 1.45,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: '50%',
+                                  background: done ? 'var(--emerald)' : 'var(--lime)',
+                                  color: '#ffffff',
+                                  fontWeight: 900,
+                                  fontSize: 11,
+                                  display: 'grid',
+                                  placeItems: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {done ? '✓' : idx + 1}
+                              </span>
+                              <span>{step}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Interactive Swap Picker Drawer */}
+                {isPickingSwap && (
+                  <div
+                    className="pop-burst"
+                    style={{
+                      marginTop: 12,
+                      padding: 10,
+                      borderRadius: 13,
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid rgba(0,212,255,0.4)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)' }}>
+                        CHOOSE REPLACEMENT MEAL
+                      </span>
+                      <button
+                        className="btn btn-ghost"
+                        style={{ padding: '2px 6px', fontSize: 10 }}
+                        onClick={() => setSwapPickerMeal(null)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                    {swapOptions.map((opt) => (
+                      <button
+                        key={opt.nameEn}
+                        disabled={busy}
+                        onClick={() => applySwap(meal, opt)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '9px 10px',
+                          borderRadius: 10,
+                          background: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <strong style={{ fontSize: 12 }}>{opt.nameEn}</strong>
+                          <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)' }}>{opt.tag}</span>
+                        </div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {opt.kcal} kcal · {opt.proteinG}g P · {opt.carbsG}g C · {opt.fatG}g F
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* SUBTAB 2: LOG FOOD (AI TEXT + CUSTOM FOOD + BARCODE + GCC DB WITH SERVING SIZES) */}
+      {subTab === 'search' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+          {/* Meal Slot Selector */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map((slot) => (
+              <button
+                key={slot}
+                className={`chip ${mealSlot === slot ? 'active' : ''}`}
+                style={{ textTransform: 'capitalize' }}
+                onClick={() => setMealSlot(slot)}
+              >
+                Logging to: {slot}
+              </button>
+            ))}
+          </div>
+
+          {/* Natural Language AI Food Logger */}
+          <div className="card card-hero">
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--lime)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={13} /> Smart AI Food Logger
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                className="input"
+                placeholder="e.g. 2 chicken shawarma, machboos, labneh..."
+                value={nlInput}
+                onChange={(e) => setNlInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && logNaturalLanguage()}
+              />
+              <button className="btn btn-lime" disabled={busy} onClick={logNaturalLanguage}>
+                Log
+              </button>
+            </div>
+          </div>
+
+          {/* Custom Food Entry Toggle & Form */}
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, fontWeight: 800 }}>Log Any Custom Food / Meal</span>
+              <button className="chip active" onClick={() => setShowCustomForm((s) => !s)}>
+                <Plus size={12} /> {showCustomForm ? 'Close' : 'Add Custom'}
+              </button>
+            </div>
+            {showCustomForm && (
+              <form onSubmit={logCustomFood} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <input
+                  className="input"
+                  placeholder="Food name (e.g. Grilled Chicken Burger)"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  required
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  <div>
+                    <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>Kcal</label>
+                    <input className="input" type="number" value={customKcal} onChange={(e) => setCustomKcal(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 10, color: 'var(--blue)' }}>Pro (g)</label>
+                    <input className="input" type="number" value={customPro} onChange={(e) => setCustomPro(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 10, color: '#F59E0B' }}>Carb (g)</label>
+                    <input className="input" type="number" value={customCarb} onChange={(e) => setCustomCarb(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 10, color: '#A855F7' }}>Fat (g)</label>
+                    <input className="input" type="number" value={customFat} onChange={(e) => setCustomFat(e.target.value)} />
+                  </div>
+                </div>
+                <button type="submit" className="btn btn-lime" disabled={busy}>
+                  Save &amp; Log to {mealSlot}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Free Barcode Scanner */}
+          <div className="card">
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--blue)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Barcode size={14} /> Free Barcode Scanner (No Paywall)
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="input" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+              <button className="btn btn-blue" onClick={runBarcode}>Scan</button>
+            </div>
+          </div>
+
+          {/* Verified GCC & Global Food Database with Serving Size Selector */}
+          <div className="card">
+            <input
+              className="input"
+              placeholder="Search GCC & global foods (Machboos, Shawarma, Labneh, Oats...)"
+              value={query}
+              onChange={(e) => runSearch(e.target.value)}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 9 }}>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 700 }}>Portion:</span>
+              {[100, 150, 200, 300].map((g) => (
+                <button
+                  key={g}
+                  className={`chip ${servingGrams === g ? 'active' : ''}`}
+                  style={{ padding: '4px 9px', fontSize: 11 }}
+                  onClick={() => setServingGrams(g)}
+                >
+                  {g}g
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+              {results.map((food) => {
+                const factor = servingGrams / 100;
+                const kcal = Math.round(food.kcalPer100g * factor);
+                const pro = Math.round(food.proteinPer100g * factor);
+                return (
+                  <div
+                    key={food.id}
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{food.nameEn}</div>
+                      <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        {kcal} kcal · {pro}g P ({servingGrams}g)
+                      </div>
+                    </div>
+                    <button
+                      className="btn btn-lime"
+                      style={{ padding: '7px 11px', fontSize: 11 }}
+                      disabled={busy}
+                      onClick={() => logFoodFromDb(food)}
+                    >
+                      + Log
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 3: TODAY'S FOOD DIARY (VIEW & DELETE LOGGED ITEMS) */}
+      {subTab === 'diary' && (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <span style={{ fontWeight: 800, fontSize: 15 }}>Today&apos;s Food Diary</span>
+            <button className="chip active" onClick={() => setSubTab('search')}>
+              <Plus size={12} /> Log Food
+            </button>
+          </div>
+          {logs.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '22px 10px', color: 'var(--text-secondary)', fontSize: 13 }}>
+              Nothing logged yet today — tap <strong>Log This Meal</strong> on your Meal Plan or search any food!
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {logs.map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase' }}>
+                      {item.mealSlot}
+                    </span>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{item.customName}</div>
+                    <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      <strong style={{ color: 'var(--lime)' }}>{item.kcal} kcal</strong> · {item.proteinG}g P · {item.carbsG}g C · {item.fatG}g F
+                    </div>
+                  </div>
+                  <button className="btn btn-coral" style={{ padding: '6px 8px' }} onClick={() => deleteLog(item.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 4: INTERACTIVE GROCERY LIST */}
+      {subTab === 'grocery' && (
+        <div className="card">
+          <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Smart Aisle-Grouped Grocery List</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {(mealPlan?.groceryList ?? []).map((item: any) => {
+              const checked = checkedGrocery.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  onClick={() =>
+                    setCheckedGrocery((prev) =>
+                      prev.includes(item.id) ? prev.filter((x) => x !== item.id) : [...prev, item.id],
+                    )
+                  }
+                  style={{
+                    background: checked ? 'rgba(16,185,129,0.14)' : 'var(--bg-elevated)',
+                    border: `1px solid ${checked ? '#10B981' : 'var(--border-subtle)'}`,
+                    color: 'var(--text-primary)',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: 13,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, textDecoration: checked ? 'line-through' : 'none', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Check size={14} color={checked ? '#10B981' : '#64748B'} /> {item.nameEn}
+                  </span>
+                  <span className="tabular" style={{ color: 'var(--text-secondary)', fontSize: 11 }}>
+                    {item.quantity} {item.unit} · {item.aisle}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <a className="btn btn-ghost" style={{ flex: 1, textDecoration: 'none' }} href="https://minutes.noon.com" target="_blank" rel="noreferrer">
+              Noon Minutes <ExternalLink size={12} />
+            </a>
+            <a className="btn btn-ghost" style={{ flex: 1, textDecoration: 'none' }} href="https://www.carrefouruae.com" target="_blank" rel="noreferrer">
+              Carrefour UAE <ExternalLink size={12} />
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 5: EVIDENCE-BASED SUPPLEMENTS & DAILY STACK */}
+      {subTab === 'supps' && (() => {
+        const myStack = suppList.filter((s) => inStackIds.includes(s.id));
+        const catalogOthers = suppList.filter((s) => !inStackIds.includes(s.id));
+        const takenCount = myStack.filter((s) => takenTodayIds.includes(s.id)).length;
+        const pct = myStack.length ? Math.round((takenCount / myStack.length) * 100) : 0;
+
+        const toggleTaken = (id: string) => {
+          const next = takenTodayIds.includes(id)
+            ? takenTodayIds.filter((x) => x !== id)
+            : [...takenTodayIds, id];
+          setTakenTodayIds(next);
+          localStorage.setItem(`athleos_supps_taken_${new Date().toISOString().slice(0, 10)}`, JSON.stringify(next));
+        };
+
+        const toggleInStack = (id: string) => {
+          const next = inStackIds.includes(id) ? inStackIds.filter((x) => x !== id) : [...inStackIds, id];
+          setInStackIds(next);
+          localStorage.setItem('athleos_stack_ids', JSON.stringify(next));
+        };
+
+        const addCustomSupp = () => {
+          if (!newSuppName.trim() || !newSuppDose.trim()) return;
+          const item: SupplementItem = {
+            id: `supp-custom-${Date.now()}`,
+            name: newSuppName.trim(),
+            category: 'Vitamins & Minerals',
+            dose: newSuppDose.trim(),
+            timing: newSuppTiming.trim() || 'Daily',
+            tier: 'Tier 2 · High Value',
+            benefits: 'Custom supplement added to your personal daily stack.',
+            howToTake: `Take ${newSuppDose.trim()} — ${newSuppTiming.trim() || 'as directed'}.`,
+            caution: 'Verify dosing and interactions with a qualified healthcare professional.',
+            defaultInStack: true,
+          };
+          const customOnly = suppList.filter((s) => s.id.startsWith('supp-custom-'));
+          const nextCustom = [...customOnly, item];
+          localStorage.setItem('athleos_custom_supps', JSON.stringify(nextCustom));
+          setSuppList((prev) => [...prev, item]);
+          const nextStack = [...inStackIds, item.id];
+          setInStackIds(nextStack);
+          localStorage.setItem('athleos_stack_ids', JSON.stringify(nextStack));
+          setNewSuppName('');
+          setNewSuppDose('');
+          setShowAddSupp(false);
+          showToast(`Added ${item.name} to your daily stack`);
+        };
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* Daily Stack Progress Card */}
+            <div className="card card-hero">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)', letterSpacing: '0.07em' }}>
+                    DAILY SUPPLEMENT STACK
+                  </div>
+                  <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>
+                    {takenCount} / {myStack.length} Taken Today
+                  </div>
+                </div>
+                <button className="btn btn-lime" style={{ padding: '7px 11px', fontSize: 11 }} onClick={() => setShowAddSupp((v) => !v)}>
+                  <Plus size={13} /> Add Custom
+                </button>
+              </div>
+              <div style={{ height: 8, borderRadius: 99, background: 'var(--border-subtle)', marginTop: 10, overflow: 'hidden' }}>
+                <div style={{ width: `${pct}%`, height: '100%', background: 'var(--emerald)', transition: 'width 0.35s ease' }} />
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 8 }}>
+                Evidence-based essentials only — tap each item to check off today&apos;s dose or view exact timing &amp; science.
+              </div>
+            </div>
+
+            {showAddSupp && (
+              <div className="card pop-burst" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>Add Custom Supplement / Vitamin</div>
+                <input
+                  className="input"
+                  value={newSuppName}
+                  onChange={(e) => setNewSuppName(e.target.value)}
+                  placeholder="Name (e.g. Ashwagandha KSM-66, Vitamin B12, Collagen)"
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <input
+                    className="input"
+                    value={newSuppDose}
+                    onChange={(e) => setNewSuppDose(e.target.value)}
+                    placeholder="Dose (e.g. 600mg)"
+                  />
+                  <input
+                    className="input"
+                    value={newSuppTiming}
+                    onChange={(e) => setNewSuppTiming(e.target.value)}
+                    placeholder="Timing (e.g. Before bed)"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn btn-lime" style={{ flex: 1 }} onClick={addCustomSupp}>
+                    Save to My Stack
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => setShowAddSupp(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Active Daily Stack List */}
+            {myStack.map((s) => {
+              const taken = takenTodayIds.includes(s.id);
+              const open = expandedSuppId === s.id;
+              return (
+                <div key={s.id} className="card" style={{ borderColor: taken ? 'var(--emerald)' : undefined }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <button
+                      onClick={() => toggleTaken(s.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        flex: 1,
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: 9,
+                          background: taken ? 'var(--emerald)' : 'var(--bg-elevated)',
+                          border: `1.5px solid ${taken ? 'var(--emerald)' : 'var(--border-strong)'}`,
+                          color: '#ffffff',
+                          display: 'grid',
+                          placeItems: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {taken && <Check size={14} />}
+                      </span>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 14, textDecoration: taken ? 'line-through' : 'none' }}>
+                          {s.name}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          <strong style={{ color: 'var(--lime)' }}>{s.dose}</strong> · {s.timing}
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      className="chip"
+                      style={{ padding: '5px 9px', fontSize: 11 }}
+                      onClick={() => setExpandedSuppId(open ? null : s.id)}
+                    >
+                      {open ? 'Hide' : 'Guide'}
+                    </button>
+                  </div>
+
+                  {open && (
+                    <div
+                      className="pop-burst"
+                      style={{
+                        marginTop: 11,
+                        padding: 11,
+                        borderRadius: 12,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 7,
+                        fontSize: 12,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)' }}>{s.category.toUpperCase()}</span>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--emerald)' }}>{s.tier}</span>
+                      </div>
+                      <div><strong>Why it works:</strong> {s.benefits}</div>
+                      <div><strong>How to take:</strong> {s.howToTake}</div>
+                      <div style={{ color: 'var(--amber)', fontSize: 11 }}>
+                        <AlertTriangle size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                        {s.caution}
+                      </div>
+                      <button
+                        className="btn btn-ghost"
+                        style={{ padding: '6px 10px', fontSize: 11, alignSelf: 'flex-start', marginTop: 2 }}
+                        onClick={() => toggleInStack(s.id)}
+                      >
+                        Remove from Daily Stack
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Optional Add-Ons */}
+            {catalogOthers.length > 0 && (
+              <div className="card">
+                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Optional Performance &amp; Health Add-Ons</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {catalogOthers.map((s) => (
+                    <div
+                      key={s.id}
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{s.name}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{s.dose} · {s.timing}</div>
+                      </div>
+                      <button className="btn btn-lime" style={{ padding: '6px 10px', fontSize: 11 }} onClick={() => toggleInStack(s.id)}>
+                        <Plus size={12} /> Add
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', padding: '0 8px' }}>
+              Educational supplement guidance only — not medical advice. Check bloodwork and consult a physician before starting new vitamins or if you have medical conditions.
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};

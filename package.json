@@ -1,0 +1,18 @@
+{
+  "name": "athleos-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AthleOS — 100% AI 24/7 Fitness, Nutrition, Recovery & Lifestyle Platform (UAE & GCC)",
+  "scripts": {
+    "dev:api": "pnpm --filter @athleos/api dev",
+    "dev:admin": "pnpm --filter @athleos/admin dev",
+    "dev:mobile": "pnpm --filter @athleos/mobile web",
+    "build": "pnpm -r build",
+    "test": "pnpm --filter @athleos/shared test && pnpm --filter @athleos/api test",
+    "seed": "pnpm --filter @athleos/api seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
