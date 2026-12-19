@@ -1,8 +1,13 @@
 import type { WorkoutSession } from '@athleos/shared';
+import { handleLocalDemoApi } from './localDemoApi';
 
 const BASE = '';
 const TOKEN_KEY = 'athleos_jwt';
 const OFFLINE_QUEUE_KEY = 'athleos_offline_workout_queue';
+
+function isStaticPublicHost(): boolean {
+  return typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -14,20 +19,33 @@ export function setToken(token: string | null) {
 }
 
 export async function apiRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+  if (isStaticPublicHost()) {
+    return handleLocalDemoApi<T>(path, options);
   }
-  return data as T;
+  const token = getToken();
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+    if (res.status === 404 && !res.headers.get('content-type')?.includes('application/json')) {
+      return handleLocalDemoApi<T>(path, options);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data as T;
+  } catch (err: any) {
+    if (err instanceof TypeError) {
+      return handleLocalDemoApi<T>(path, options);
+    }
+    throw err;
+  }
 }
 
 // Offline-first local workout queue (SQLite on native, localStorage on web)
