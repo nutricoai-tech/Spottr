@@ -6,7 +6,15 @@ const TOKEN_KEY = 'athleos_jwt';
 const OFFLINE_QUEUE_KEY = 'athleos_offline_workout_queue';
 
 function isStaticPublicHost(): boolean {
-  return typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return (
+    window.location.protocol === 'file:' ||
+    h.endsWith('github.io') ||
+    h.endsWith('netlify.app') ||
+    h.endsWith('pages.dev') ||
+    h.endsWith('vercel.app')
+  );
 }
 
 export function getToken(): string | null {
