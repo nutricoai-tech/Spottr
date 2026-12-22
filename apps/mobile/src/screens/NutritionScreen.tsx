@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   Barcode,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChefHat,
+  ChevronRight,
   Clock,
   Droplets,
   ExternalLink,
@@ -32,6 +34,8 @@ import {
 } from '@athleos/shared';
 import { apiRequest } from '../services/api';
 import { MacroRings } from '../components/Visuals';
+import { FoodPortionModal } from '../components/FoodPortionModal';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { getRecipeForMeal } from '../data/mealRecipes';
 import { SUPPLEMENT_CATALOG, type SupplementItem } from '../data/supplements';
 
@@ -100,11 +104,10 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
   const [newSuppDose, setNewSuppDose] = useState('');
   const [newSuppTiming, setNewSuppTiming] = useState('With breakfast');
   const [mealSlot, setMealSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
-  const [amountInput, setAmountInput] = useState<string>('200');
-  const [amountUnit, setAmountUnit] = useState<FoodUnit>('g');
   const [query, setQuery] = useState('');
-  const [barcode, setBarcode] = useState('6281007041123');
   const [results, setResults] = useState<FoodRecord[]>([]);
+  const [selectedFood, setSelectedFood] = useState<{ food: FoodRecord; source: 'search' | 'barcode' } | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [nlInput, setNlInput] = useState('');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -163,17 +166,22 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
     }
   };
 
-  const runBarcode = async () => {
+  const handleBarcodeDetected = async (code: string) => {
     try {
-      const res = await apiRequest<{ foods: FoodRecord[] }>(`/v1/foods/search?barcode=${encodeURIComponent(barcode)}`);
-      setResults(res.foods);
-      showNotice(res.foods.length > 0 ? `Barcode Match: ${res.foods[0].nameEn}` : 'Barcode not found');
+      const res = await apiRequest<{ foods: FoodRecord[] }>(`/v1/foods/search?barcode=${encodeURIComponent(code)}`);
+      setScannerOpen(false);
+      if (res.foods.length > 0) {
+        setResults(res.foods);
+        setSelectedFood({ food: res.foods[0], source: 'barcode' });
+        showNotice(`Scanned: ${res.foods[0].nameEn}`);
+      } else {
+        showNotice(`No product found for barcode #${code} — try searching by name or adding custom food.`);
+      }
     } catch (e: any) {
+      setScannerOpen(false);
       showNotice(e.message || 'Barcode lookup failed');
     }
   };
-
-  const parsedAmount = Math.max(0.1, Number(amountInput) || 0);
 
   const formatAmountLabel = (qty: number | undefined, unit: FoodUnit | undefined, grams: number): string => {
     const u = unit ?? 'g';
@@ -183,27 +191,59 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
     return `${q} ${short} (${grams}g)`;
   };
 
-  const logFoodFromDb = async (food: FoodRecord) => {
-    const qty = Number(amountInput);
-    if (!Number.isFinite(qty) || qty <= 0) {
-      showNotice('Enter a valid amount greater than 0');
-      return;
-    }
-    const grams = convertFoodQuantityToGrams(qty, amountUnit, food.servingSizeG);
+  const handleConfirmPortionLog = async (payload: {
+    food: FoodRecord;
+    quantity: number;
+    unit: FoodUnit;
+    grams: number;
+    mealSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    prepLabel: string | null;
+    extraFatG: number;
+    source: 'search' | 'barcode';
+  }) => {
     setBusy(true);
     try {
-      await apiRequest('/v1/meal-logs', {
-        method: 'POST',
-        body: JSON.stringify({
-          foodId: food.id,
-          grams,
-          quantity: qty,
-          unit: amountUnit,
-          mealSlot,
-          source: 'search',
-        }),
-      });
-      showNotice(`Logged ${formatAmountLabel(qty, amountUnit, grams)} ${food.nameEn} to ${mealSlot}!`);
+      if (payload.extraFatG > 0 || payload.prepLabel) {
+        const factor = payload.grams / 100;
+        const extraKcal = Math.round(payload.extraFatG * 9);
+        const kcal = Math.round(payload.food.kcalPer100g * factor) + extraKcal;
+        const proteinG = Number((payload.food.proteinPer100g * factor).toFixed(1));
+        const carbsG = Number((payload.food.carbsPer100g * factor).toFixed(1));
+        const fatG = Number((payload.food.fatPer100g * factor + payload.extraFatG).toFixed(1));
+        await apiRequest('/v1/meal-logs', {
+          method: 'POST',
+          body: JSON.stringify({
+            foodId: payload.food.id,
+            mealSlot: payload.mealSlot,
+            source: payload.source,
+            grams: payload.grams,
+            quantity: payload.quantity,
+            unit: payload.unit,
+            customName: payload.prepLabel ? `${payload.food.nameEn} (${payload.prepLabel})` : payload.food.nameEn,
+            customKcal: kcal,
+            customProteinG: proteinG,
+            customCarbsG: carbsG,
+            customFatG: fatG,
+          }),
+        });
+      } else {
+        await apiRequest('/v1/meal-logs', {
+          method: 'POST',
+          body: JSON.stringify({
+            foodId: payload.food.id,
+            grams: payload.grams,
+            quantity: payload.quantity,
+            unit: payload.unit,
+            mealSlot: payload.mealSlot,
+            source: payload.source,
+          }),
+        });
+      }
+      setMealSlot(payload.mealSlot);
+      setSelectedFood(null);
+      showNotice(
+        `Logged ${formatAmountLabel(payload.quantity, payload.unit, payload.grams)} ${payload.food.nameEn} to ${payload.mealSlot}!`,
+      );
       onRefresh();
     } catch (e: any) {
       showNotice(e.message || 'Could not log food');
@@ -767,10 +807,90 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
             ))}
           </div>
 
+          {/* MyFitnessPal-Style Food Search + Live Barcode Scanner */}
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Search size={14} color="var(--lime)" /> Search Food Database
+              </span>
+              <button
+                type="button"
+                className="btn btn-blue"
+                style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => setScannerOpen(true)}
+              >
+                <Camera size={13} /> Scan Barcode
+              </button>
+            </div>
+
+            <input
+              className="input"
+              placeholder="Search any food (Chicken, Machboos, Shawarma, Rice, Oats, Labneh...)"
+              value={query}
+              onChange={(e) => runSearch(e.target.value)}
+            />
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+              Tap any food below to pick your exact portion, unit (g, kg, lb, tbsp, tsp, cups), and cooking style.
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
+              {results.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '16px 8px', fontSize: 12, color: 'var(--text-secondary)' }}>
+                  No matching foods found — try another spelling, tap <strong>Scan Barcode</strong>, or use <strong>Add Custom</strong> below.
+                </div>
+              ) : (
+                results.map((food) => {
+                  const srvFactor = (food.servingSizeG || 100) / 100;
+                  const srvKcal = Math.round(food.kcalPer100g * srvFactor);
+                  const srvPro = Number((food.proteinPer100g * srvFactor).toFixed(1));
+                  return (
+                    <button
+                      key={food.id}
+                      type="button"
+                      onClick={() => setSelectedFood({ food, source: 'search' })}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, fontSize: 13 }}>{food.nameEn}</div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          <strong style={{ color: 'var(--lime)' }}>{srvKcal} kcal</strong> · {srvPro}g P · {food.servingLabelEn}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+                          {food.brand && (
+                            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--blue)' }}>{food.brand}</span>
+                          )}
+                          <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'capitalize' }}>
+                            {food.preparationState}
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, color: 'var(--lime)', fontWeight: 800, fontSize: 11 }}>
+                        Choose <ChevronRight size={15} />
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
           {/* Natural Language AI Food Logger */}
           <div className="card card-hero">
             <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--lime)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-              <Sparkles size={13} /> Smart AI Food Logger
+              <Sparkles size={13} /> Quick AI Text Logger
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -853,132 +973,6 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                 </button>
               </form>
             )}
-          </div>
-
-          {/* Free Barcode Scanner */}
-          <div className="card">
-            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--blue)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-              <Barcode size={14} /> Free Barcode Scanner (No Paywall)
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-              <button className="btn btn-blue" onClick={runBarcode}>Scan</button>
-            </div>
-          </div>
-
-          {/* Verified GCC & Global Food Database with Serving Size Selector */}
-          <div className="card">
-            <input
-              className="input"
-              placeholder="Search GCC & global foods (Machboos, Shawarma, Labneh, Oats...)"
-              value={query}
-              onChange={(e) => runSearch(e.target.value)}
-            />
-            <div style={{ marginTop: 10, padding: '10px 11px', borderRadius: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Scale size={13} color="var(--lime)" /> Exact Amount Consumed
-                </span>
-                <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>
-                  {amountUnit === 'serving'
-                    ? `${parsedAmount} × food serving`
-                    : `= ${convertFoodQuantityToGrams(parsedAmount, amountUnit, 100)}g`}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 8 }}>
-                <input
-                  className="input"
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  placeholder="Amount (e.g. 150)"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  aria-label="Food amount"
-                />
-                <select
-                  className="input"
-                  value={amountUnit}
-                  onChange={(e) => setAmountUnit(e.target.value as FoodUnit)}
-                  aria-label="Food unit"
-                >
-                  {FOOD_UNIT_OPTIONS.map((opt) => (
-                    <option key={opt.unit} value={opt.unit}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
-                {[
-                  { label: '100g', qty: '100', unit: 'g' as FoodUnit },
-                  { label: '200g', qty: '200', unit: 'g' as FoodUnit },
-                  { label: '0.5 lb', qty: '0.5', unit: 'lb' as FoodUnit },
-                  { label: '1 cup', qty: '1', unit: 'cup' as FoodUnit },
-                  { label: '1 tbsp', qty: '1', unit: 'tbsp' as FoodUnit },
-                  { label: '1 tsp', qty: '1', unit: 'tsp' as FoodUnit },
-                  { label: '1 serving', qty: '1', unit: 'serving' as FoodUnit },
-                ].map((preset) => {
-                  const active = amountInput === preset.qty && amountUnit === preset.unit;
-                  return (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      className={`chip ${active ? 'active' : ''}`}
-                      style={{ padding: '4px 8px', fontSize: 11 }}
-                      onClick={() => {
-                        setAmountInput(preset.qty);
-                        setAmountUnit(preset.unit);
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-              {results.map((food) => {
-                const grams = convertFoodQuantityToGrams(parsedAmount, amountUnit, food.servingSizeG);
-                const factor = grams / 100;
-                const kcal = Math.round(food.kcalPer100g * factor);
-                const pro = Number((food.proteinPer100g * factor).toFixed(1));
-                const carbs = Number((food.carbsPer100g * factor).toFixed(1));
-                const fat = Number((food.fatPer100g * factor).toFixed(1));
-                return (
-                  <div
-                    key={food.id}
-                    style={{
-                      background: 'var(--bg-elevated)',
-                      padding: '10px 12px',
-                      borderRadius: 12,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>{food.nameEn}</div>
-                      <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        <strong style={{ color: 'var(--lime)' }}>{kcal} kcal</strong> · {pro}g P · {carbs}g C · {fat}g F
-                      </div>
-                      <div className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
-                        {formatAmountLabel(parsedAmount, amountUnit, grams)}
-                      </div>
-                    </div>
-                    <button
-                      className="btn btn-lime"
-                      style={{ padding: '7px 11px', fontSize: 11 }}
-                      disabled={busy}
-                      onClick={() => logFoodFromDb(food)}
-                    >
-                      + Log
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         </div>
       )}
@@ -1409,6 +1403,25 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           </div>
         );
       })()}
+
+      {selectedFood && (
+        <FoodPortionModal
+          food={selectedFood.food}
+          source={selectedFood.source}
+          initialMealSlot={mealSlot}
+          dailyTargets={{ kcal: kcalTarget, proteinG: proTarget, carbsG: carbTarget, fatG: fatTarget }}
+          busy={busy}
+          onClose={() => setSelectedFood(null)}
+          onConfirmLog={handleConfirmPortionLog}
+        />
+      )}
+
+      {scannerOpen && (
+        <BarcodeScannerModal
+          onClose={() => setScannerOpen(false)}
+          onBarcodeDetected={handleBarcodeDetected}
+        />
+      )}
     </div>
   );
 };

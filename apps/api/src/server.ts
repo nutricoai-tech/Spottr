@@ -644,13 +644,63 @@ export function buildServer(options: { dbPath?: string } = {}) {
     const uid = req.auth!.sub;
     const profile = store.getProfile(uid);
     const q = ((req.query as Record<string, string>)?.q ?? '').trim();
-    const barcode = (req.query as Record<string, string>)?.barcode;
-    const foods = searchFoodsBilingual(q, {
+    const rawBarcode = ((req.query as Record<string, string>)?.barcode ?? '').trim();
+    const barcode = rawBarcode || undefined;
+    let foods = searchFoodsBilingual(q, {
       foods: store.list<FoodRecord>('foods'),
       halalOnly: profile?.dietType === 'halal',
       excludeAllergens: profile?.allergies ?? [],
       barcode,
     });
+
+    // Live Open Food Facts lookup fallback for real-world grocery barcodes
+    if (barcode && foods.length === 0 && /^\d{6,14}$/.test(barcode)) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`, {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'AthleOS/1.0 (https://athleos.app)' },
+        });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const data: any = await resp.json();
+          const p = data?.product;
+          const n = p?.nutriments;
+          if (data?.status === 1 && p && n) {
+            const kcal = Number(n['energy-kcal_100g'] ?? (n['energy_100g'] ? Number(n['energy_100g']) / 4.184 : 0));
+            const servingQty = Number(p.serving_quantity) || 100;
+            const imported: FoodRecord = {
+              id: `food-off-${barcode}`,
+              barcode,
+              nameEn: String(p.product_name_en || p.product_name || `Scanned Product (${barcode})`).trim(),
+              nameAr: String(p.product_name_ar || p.product_name || `منتج ممسوح (${barcode})`).trim(),
+              synonyms: [barcode, String(p.brands || '')].filter(Boolean),
+              brand: p.brands ? String(p.brands).split(',')[0].trim() : null,
+              regionTags: ['GLOBAL', 'OPEN_FOOD_FACTS'],
+              isHalal: !/pork|bacon|ham|alcohol|wine|gelatin/i.test(`${p.product_name || ''} ${p.ingredients_text || ''}`),
+              allergens: [],
+              preparationState: 'ready',
+              servingSizeG: servingQty > 0 ? servingQty : 100,
+              servingLabelEn: p.serving_size ? String(p.serving_size) : `1 serving (${servingQty}g)`,
+              servingLabelAr: p.serving_size ? String(p.serving_size) : `حصة واحدة (${servingQty} جم)`,
+              kcalPer100g: Math.max(0, Math.round(kcal || 0)),
+              proteinPer100g: Number((Number(n.proteins_100g) || 0).toFixed(1)),
+              carbsPer100g: Number((Number(n.carbohydrates_100g) || 0).toFixed(1)),
+              fatPer100g: Number((Number(n.fat_100g) || 0).toFixed(1)),
+              fiberPer100g: n.fiber_100g !== undefined ? Number(Number(n.fiber_100g).toFixed(1)) : null,
+              sodiumMgPer100g: n.sodium_100g !== undefined ? Math.round(Number(n.sodium_100g) * 1000) : null,
+              verifiedSource: 'brand_verified',
+            };
+            store.upsert('foods', imported);
+            foods = [imported];
+          }
+        }
+      } catch {
+        // Offline or timeout — gracefully return empty match
+      }
+    }
+
     return { foods };
   });
 
