@@ -187,8 +187,8 @@ export const App: React.FC = () => {
   const [ramadanMode, setRamadanMode] = useState(false);
   const [barsVisible, setBarsVisible] = useState(false);
   const [telemetryScroll, setTelemetryScroll] = useState(0);
-  const [walletSmashed, setWalletSmashed] = useState(false);
-  const [walletAnimating, setWalletAnimating] = useState(false);
+  const [smashPhase, setSmashPhase] = useState<'idle' | 'striking' | 'shattering' | 'revealed'>('idle');
+  const [displayPrice, setDisplayPrice] = useState(500);
 
   // Early-Access Waitlist State
   const [wlEmail, setWlEmail] = useState('');
@@ -326,17 +326,30 @@ export const App: React.FC = () => {
   const currentChap = CHAPTERS[activeChapter];
 
   const handleSmashWallet = () => {
-    if (walletAnimating || walletSmashed) return;
-    setWalletAnimating(true);
+    if (smashPhase !== 'idle') return;
+    setSmashPhase('striking');
     window.setTimeout(() => {
-      setWalletSmashed(true);
-      setWalletAnimating(false);
+      setSmashPhase('shattering');
     }, 340);
+    window.setTimeout(() => {
+      setSmashPhase('revealed');
+      // Smooth 60fps price drop counter from $500 -> $9.99
+      const start = performance.now();
+      const duration = 650;
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const current = 500 - (500 - 9.99) * eased;
+        setDisplayPrice(Number(current.toFixed(2)));
+        if (t < 1) window.requestAnimationFrame(tick);
+      };
+      window.requestAnimationFrame(tick);
+    }, 880);
   };
 
   const handleResetWallet = () => {
-    setWalletSmashed(false);
-    setWalletAnimating(false);
+    setSmashPhase('idle');
+    setDisplayPrice(500);
   };
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
@@ -1271,13 +1284,13 @@ export const App: React.FC = () => {
           </p>
         </div>
 
-        {/* Interactive Click-to-Smash PT Wallet Comparison */}
-        <div className={`smash-stage reveal ${walletAnimating ? 'shaking' : ''}`}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 24 }}>
+        {/* Interactive Click-to-Smash PT Wallet Comparison (Never uses .reveal so state changes never hide it) */}
+        <div className={`smash-stage ${smashPhase === 'shattering' ? 'shaking' : ''}`}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 18 }}>
             <span style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.1em', color: '#60A5FA', textTransform: 'uppercase' }}>
-              Interactive Comparison · Click To Smash
+              Interactive Comparison · Click Wallet To Smash
             </span>
-            {walletSmashed && (
+            {smashPhase === 'revealed' && (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -1289,43 +1302,151 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {!walletSmashed ? (
-            <div style={{ textAlign: 'center', position: 'relative', padding: '18px 0 10px' }}>
-              <div className="wallet-box" onClick={handleSmashWallet} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleSmashWallet()}>
-                {/* Swinging Barbell Hammer SVG */}
-                <div className={`hammer-arm ${walletAnimating ? 'smashing' : ''}`}>
-                  <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
-                    <rect x="40" y="34" width="8" height="32" rx="4" transform="rotate(-35 40 34)" fill="#94A3B8" />
-                    <rect x="14" y="10" width="38" height="22" rx="7" transform="rotate(-35 14 10)" fill="#E84C22" stroke="#FFFFFF" strokeWidth="2.5" />
-                    <text x="29" y="25" fill="#FFFFFF" fontSize="9" fontWeight="900" transform="rotate(-35 29 25)">AI</text>
-                  </svg>
-                </div>
+          {smashPhase !== 'revealed' ? (
+            <div style={{ textAlign: 'center', position: 'relative', padding: '14px 0 6px' }}>
+              <div
+                className="wallet-arena"
+                onClick={handleSmashWallet}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && handleSmashWallet()}
+              >
+                {/* Swinging 20kg AthleOS Barbell Mallet */}
+                {(smashPhase === 'idle' || smashPhase === 'striking') && (
+                  <div className={`hammer-arm ${smashPhase === 'striking' ? 'smashing' : ''}`}>
+                    <svg width="88" height="88" viewBox="0 0 88 88" fill="none">
+                      <rect x="48" y="42" width="10" height="40" rx="5" transform="rotate(-35 48 42)" fill="#94A3B8" />
+                      <rect x="14" y="10" width="48" height="28" rx="9" transform="rotate(-35 14 10)" fill="#E84C22" stroke="#FFFFFF" strokeWidth="3" />
+                      <text x="33" y="30" fill="#FFFFFF" fontSize="11" fontWeight="900" transform="rotate(-35 33 30)">20KG</text>
+                    </svg>
+                  </div>
+                )}
 
-                {/* Bloated Human PT Wallet SVG Card */}
-                <div
-                  style={{
-                    background: 'linear-gradient(145deg, #2A1F1D, #1B1618)',
-                    border: '2px solid #E84C22',
-                    borderRadius: 22,
-                    padding: '22px 20px',
-                    boxShadow: '0 22px 46px rgba(232,76,34,0.22)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 900, color: '#FCA5A5', letterSpacing: '0.08em' }}>
-                      HUMAN PT BILL
-                    </span>
-                    <span style={{ background: '#E84C22', color: '#FFF', fontSize: 10, fontWeight: 900, padding: '2px 8px', borderRadius: 99 }}>
-                      OVERPRICED
-                    </span>
+                {/* Phase 0 & 1: Intact Bulging Leather Wallet */}
+                {(smashPhase === 'idle' || smashPhase === 'striking') && (
+                  <div className={`wallet-whole ${smashPhase === 'striking' ? 'squashing' : ''}`}>
+                    {/* Green $100 Bills Sticking Out Top */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: -12,
+                        left: 28,
+                        width: 110,
+                        height: 36,
+                        background: '#059669',
+                        border: '2px solid #34D399',
+                        borderRadius: 8,
+                        transform: 'rotate(-7deg)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        color: '#ECFDF5',
+                      }}
+                    >
+                      $100 BILLS
+                    </div>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: -14,
+                        right: 26,
+                        width: 110,
+                        height: 36,
+                        background: '#047857',
+                        border: '2px solid #34D399',
+                        borderRadius: 8,
+                        transform: 'rotate(8deg)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        color: '#ECFDF5',
+                      }}
+                    >
+                      $500 / MO
+                    </div>
+
+                    {/* Leather Wallet Body */}
+                    <div
+                      style={{
+                        position: 'relative',
+                        zIndex: 2,
+                        marginTop: 12,
+                        background: 'linear-gradient(145deg, #3B261E, #1F1513)',
+                        border: '2.5px solid #E84C22',
+                        borderRadius: 22,
+                        padding: '20px 22px',
+                        boxShadow: '0 22px 46px rgba(232,76,34,0.28)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 900, color: '#FCA5A5', letterSpacing: '0.08em' }}>
+                          HUMAN PT WALLET
+                        </span>
+                        <span style={{ background: '#E84C22', color: '#FFF', fontSize: 10, fontWeight: 900, padding: '2px 8px', borderRadius: 99 }}>
+                          OVERPRICED
+                        </span>
+                      </div>
+                      <div className="tabular" style={{ fontSize: 44, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>
+                        $500<span style={{ fontSize: 16, color: '#FCA5A5' }}>/mo</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 8 }}>
+                        $6,000 / year · Only 3 hrs a week
+                      </div>
+                    </div>
                   </div>
-                  <div className="tabular" style={{ fontSize: 42, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>
-                    $500<span style={{ fontSize: 15, color: '#FCA5A5' }}>/mo</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 8 }}>
-                    $6,000 / year · Only 3 hrs a week
-                  </div>
-                </div>
+                )}
+
+                {/* Phase 2: Wallet Physically Splits in Half + Shockwave + Flying Bills & Shards */}
+                {smashPhase === 'shattering' && (
+                  <>
+                    <div className="shockwave" />
+                    <div className="wallet-half left">
+                      <div
+                        style={{
+                          width: 310,
+                          marginTop: 12,
+                          background: 'linear-gradient(145deg, #3B261E, #1F1513)',
+                          border: '2.5px solid #E84C22',
+                          borderRadius: 22,
+                          padding: '20px 22px',
+                        }}
+                      >
+                        <div style={{ fontSize: 10.5, fontWeight: 900, color: '#FCA5A5', marginBottom: 8 }}>HUMAN PT WALLET</div>
+                        <div className="tabular" style={{ fontSize: 44, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>$500/mo</div>
+                        <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 8 }}>$6,000 / year · Only 3 hrs a week</div>
+                      </div>
+                    </div>
+                    <div className="wallet-half right">
+                      <div
+                        style={{
+                          width: 310,
+                          marginLeft: -155,
+                          marginTop: 12,
+                          background: 'linear-gradient(145deg, #3B261E, #1F1513)',
+                          border: '2.5px solid #E84C22',
+                          borderRadius: 22,
+                          padding: '20px 22px',
+                        }}
+                      >
+                        <div style={{ fontSize: 10.5, fontWeight: 900, color: '#FCA5A5', marginBottom: 8 }}>HUMAN PT WALLET</div>
+                        <div className="tabular" style={{ fontSize: 44, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>$500/mo</div>
+                        <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 8 }}>$6,000 / year · Only 3 hrs a week</div>
+                      </div>
+                    </div>
+                    <span className="shard fly-1" style={{ background: '#059669', color: '#ECFDF5' }}>$100</span>
+                    <span className="shard fly-2" style={{ background: '#E84C22', color: '#FFF' }}>$500/mo</span>
+                    <span className="shard fly-3" style={{ background: '#047857', color: '#ECFDF5' }}>$100</span>
+                    <span className="shard fly-4" style={{ background: '#EF4444', color: '#FFF' }}>$6,000/yr</span>
+                    <span className="shard fly-5" style={{ background: '#D97706', color: '#FFF' }}>PT Fees</span>
+                    <span className="shard fly-6" style={{ background: '#334155', color: '#FCA5A5' }}>Late Replies</span>
+                    <span className="shard fly-7" style={{ background: '#334155', color: '#FCA5A5' }}>3 hrs/wk only</span>
+                    <span className="shard fly-8" style={{ background: '#059669', color: '#ECFDF5' }}>$100</span>
+                  </>
+                )}
               </div>
 
               <button
@@ -1333,37 +1454,29 @@ export const App: React.FC = () => {
                 className="btn btn-accent"
                 style={{ marginTop: 22 }}
                 onClick={handleSmashWallet}
+                disabled={smashPhase !== 'idle'}
               >
-                Click to Smash the $500/mo PT Bill
+                {smashPhase === 'idle' ? 'Click to Smash the $500/mo PT Wallet' : 'Smashing PT Fees...'}
               </button>
             </div>
           ) : (
-            <div style={{ position: 'relative', textAlign: 'center', padding: '10px 0' }}>
-              {/* Shattered PT Fee Shards Flying Out */}
-              <span className="shard fly-1" style={{ background: '#E84C22', color: '#FFF' }}>$500/mo</span>
-              <span className="shard fly-2" style={{ background: '#EF4444', color: '#FFF' }}>$6,000/yr</span>
-              <span className="shard fly-3" style={{ background: '#334155', color: '#FCA5A5' }}>Late Replies</span>
-              <span className="shard fly-4" style={{ background: '#334155', color: '#FCA5A5' }}>3 hrs/wk only</span>
-              <span className="shard fly-5" style={{ background: '#D97706', color: '#FFF' }}>PT Fees</span>
-              <span className="shard fly-6" style={{ background: '#E84C22', color: '#FFF' }}>PDF Plans</span>
-
-              {/* Clean Shattered Result Reveal */}
+            <div style={{ position: 'relative', textAlign: 'center', padding: '16px 0 8px' }}>
               <div className="smashed-reveal">
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.45)', color: '#34D399', fontSize: 12, fontWeight: 900, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
-                  <Check size={14} /> PT BILL SMASHED · 98% CHEAPER
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.45)', color: '#34D399', fontSize: 12, fontWeight: 900, padding: '6px 15px', borderRadius: 99, marginBottom: 16 }}>
+                  <Check size={14} /> PT WALLET SMASHED · 98% CHEAPER
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 18, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 20, flexWrap: 'wrap' }}>
                   <span className="tabular" style={{ fontSize: 28, fontWeight: 800, color: '#64748B', textDecoration: 'line-through' }}>
                     $500/mo
                   </span>
-                  <span className="tabular" style={{ fontSize: 54, fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.03em' }}>
-                    ~$9.99<span style={{ fontSize: 18, color: '#93C5FD' }}>/mo</span>
+                  <span className="tabular" style={{ fontSize: 58, fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.03em' }}>
+                    ~${displayPrice.toFixed(2)}<span style={{ fontSize: 19, color: '#93C5FD' }}>/mo</span>
                   </span>
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#CBD5E1', marginTop: 8 }}>
-                  Save <strong style={{ color: '#34D399' }}>$5,880+ every year</strong> with 24/7 AI workouts, barcode nutrition &amp; coaching everywhere.
+                <div style={{ fontSize: 15.5, fontWeight: 700, color: '#CBD5E1', marginTop: 10 }}>
+                  Save <strong style={{ color: '#34D399' }}>$5,880+ every year</strong> with 24/7 AI workouts, exact barcode nutrition &amp; coaching everywhere.
                 </div>
-                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 6 }}>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 8 }}>
                   *Estimated launch pricing — final pricing TBA when AthleOS publishes.
                 </div>
               </div>
