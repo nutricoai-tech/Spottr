@@ -29,8 +29,9 @@ interface WaitlistEntry {
 }
 
 const LOCAL_WAITLIST_KEY = 'athleos_waitlist_fallback_v1';
-const WAITLIST_SHEET_URL = (import.meta.env.VITE_WAITLIST_SHEET_URL as string | undefined)?.trim() || '';
-const FORMSUBMIT_AJAX_URL = 'https://formsubmit.co/ajax/nutrico.ai@gmail.com';
+const WAITLIST_SHEET_URL =
+  (import.meta.env.VITE_WAITLIST_SHEET_URL as string | undefined)?.trim() ||
+  'https://script.google.com/macros/s/AKfycbzRcPyZ4vlCAYbUt8bzwCpXuJAaO8ZSJM9R5y91v4wjO6glaj_3Rex3tkK3CTqJqkehSQ/exec';
 const IS_LOCAL_DEV =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -437,7 +438,7 @@ export const App: React.FC = () => {
         }
       }
 
-      // Instant optimistic confirmation in UI while delivering to founder inbox in background
+      // Fallback local persistence only if Google Sheet endpoint is unreachable
       const entry: WaitlistEntry = {
         id: `wl-${Date.now()}`,
         email: cleaned,
@@ -454,28 +455,8 @@ export const App: React.FC = () => {
         // ignore quota errors
       }
       setWlStatus("You're in! We'll notify you first when AthleOS launches.");
-      const submittedName = wlName.trim() || '(Not provided)';
       setWlEmail('');
       setWlName('');
-      setWlSubmitting(false);
-
-      void fetch(FORMSUBMIT_AJAX_URL, {
-        method: 'POST',
-        keepalive: true,
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          email: cleaned,
-          name: submittedName,
-          _subject: 'New AthleOS Waitlist Signup!',
-          _template: 'table',
-          _captcha: 'false',
-          source: 'AthleOS Landing Page',
-          signed_up_at: new Date().toISOString(),
-        }),
-      }).catch(() => {});
       return;
     } catch {
       // fallback to localStorage if network unavailable
