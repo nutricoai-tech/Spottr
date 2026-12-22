@@ -234,6 +234,8 @@ export class AthleosStore {
   private seedIfEmpty() {
     const existingExerciseIds = new Set(this.list<{ id: string }>('exercises').map((e) => e.id));
     for (const ex of SEED_EXERCISES) if (!existingExerciseIds.has(ex.id)) this.upsert('exercises', ex);
+    const existingFoodIds = new Set(this.list<{ id: string }>('foods').map((f) => f.id));
+    for (const food of SEED_FOODS) if (!existingFoodIds.has(food.id)) this.upsert('foods', food);
     if (this.list<StoredUser>('users').length > 0) return;
 
     // Seed exercises & foods

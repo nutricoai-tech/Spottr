@@ -323,12 +323,29 @@ export function searchFoodsBilingual(
   const q = normalizeBilingualQuery(query);
   if (!q) return filtered;
 
-  return filtered.filter((food) => {
-    const haystack = [food.nameEn, food.nameAr, food.brand ?? '', ...food.synonyms]
-      .map(normalizeBilingualQuery)
-      .join(' | ');
-    return haystack.includes(q);
-  });
+  const tokens = q.split(/\s+/).filter(Boolean);
+
+  return filtered
+    .filter((food) => {
+      const haystack = [
+        food.nameEn,
+        food.nameAr,
+        food.brand ?? '',
+        food.preparationState,
+        ...food.synonyms,
+      ]
+        .map(normalizeBilingualQuery)
+        .join(' | ');
+      if (haystack.includes(q)) return true;
+      return tokens.length > 1 && tokens.every((t) => haystack.includes(t));
+    })
+    .sort((a, b) => {
+      const aName = normalizeBilingualQuery(a.nameEn);
+      const bName = normalizeBilingualQuery(b.nameEn);
+      const aStarts = aName.startsWith(q) ? 0 : aName.includes(q) ? 1 : 2;
+      const bStarts = bName.startsWith(q) ? 0 : bName.includes(q) ? 1 : 2;
+      return aStarts - bStarts;
+    });
 }
 
 /**

@@ -423,7 +423,7 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
             halalOnly: state.profile.dietType === 'halal',
             excludeAllergens: state.profile.allergies,
           })
-        : SEED_FOODS.slice(0, 12),
+        : SEED_FOODS.filter((f) => f.isHalal).slice(0, 25),
     } as T;
   }
   if (cleanPath === '/v1/meal-logs' && method === 'POST') {
