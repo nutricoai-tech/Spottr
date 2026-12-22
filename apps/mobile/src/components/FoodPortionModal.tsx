@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, Flame, Pencil, Scale, Utensils, X } from 'lucide-react';
 import {
   FOOD_UNIT_OPTIONS,
@@ -125,16 +126,19 @@ export const FoodPortionModal: React.FC<Props> = ({
     });
   };
 
-  return (
+  return createPortal(
     <div
       style={{
         position: 'fixed',
-        inset: 0,
-        zIndex: 120,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 9999,
         background: 'rgba(15, 23, 42, 0.72)',
         backdropFilter: 'blur(4px)',
         display: 'flex',
-        alignItems: 'flex-end',
+        alignItems: 'center',
         justifyContent: 'center',
         padding: 12,
       }}
@@ -421,6 +425,7 @@ export const FoodPortionModal: React.FC<Props> = ({
           {busy ? 'Logging...' : `Add ${stats.kcal} kcal to ${mealSlot.charAt(0).toUpperCase() + mealSlot.slice(1)}`}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

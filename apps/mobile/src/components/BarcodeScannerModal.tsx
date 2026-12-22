@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Barcode, Camera, CheckCircle2, ImagePlus, RefreshCw, Search, X, Zap } from 'lucide-react';
@@ -184,12 +185,15 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
     }
   };
 
-  return (
+  return createPortal(
     <div
       style={{
         position: 'fixed',
-        inset: 0,
-        zIndex: 130,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 9999,
         background: 'rgba(15, 23, 42, 0.82)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
@@ -445,6 +449,7 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
