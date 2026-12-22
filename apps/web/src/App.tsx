@@ -29,6 +29,7 @@ interface WaitlistEntry {
 }
 
 const LOCAL_WAITLIST_KEY = 'athleos_waitlist_fallback_v1';
+const WAITLIST_SHEET_URL = (import.meta.env.VITE_WAITLIST_SHEET_URL as string | undefined)?.trim() || '';
 
 const COACH_PERSONAS = [
   {
@@ -206,8 +207,20 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Load current waitlist count & entries from API (or localStorage fallback)
+  // Load current waitlist count & entries from Google Sheets, API, or localStorage fallback
   const loadWaitlist = async () => {
+    if (WAITLIST_SHEET_URL) {
+      try {
+        const resp = await fetch(WAITLIST_SHEET_URL);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (typeof data.count === 'number') setWlCount(data.count);
+          return;
+        }
+      } catch {
+        // fall through
+      }
+    }
     try {
       const resp = await fetch('/v1/waitlist');
       if (resp.ok) {
@@ -362,6 +375,33 @@ export const App: React.FC = () => {
     setWlSubmitting(true);
     setWlStatus(null);
     try {
+      if (WAITLIST_SHEET_URL) {
+        const resp = await fetch(WAITLIST_SHEET_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            email: cleaned,
+            name: wlName.trim(),
+            source: 'landing_page',
+          }),
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.ok === false) {
+            setWlStatus(data.error || 'Please enter a valid email address.');
+            return;
+          }
+          if (typeof data.count === 'number') setWlCount(data.count);
+          setWlStatus(
+            data.alreadyJoined
+              ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
+              : "You're in! We'll notify you first when AthleOS launches.",
+          );
+          setWlEmail('');
+          setWlName('');
+          return;
+        }
+      }
       const resp = await fetch('/v1/waitlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
