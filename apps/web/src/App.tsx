@@ -1,0 +1,1105 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Barcode,
+  Brain,
+  Check,
+  Dumbbell,
+  Flame,
+  Moon,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Trophy,
+  Utensils,
+  Zap,
+} from 'lucide-react';
+
+const COACH_PERSONAS = [
+  {
+    id: 'drill',
+    name: 'Drill Sergeant',
+    badge: 'No Excuses',
+    color: '#E84C22',
+    quote:
+      '"You said you wanted 85kg lean by summer. Skip zero sets today — 4x8 Incline Press, hit your 195g protein, and earn that Friday cheat meal."',
+    tag: 'High-accountability push',
+  },
+  {
+    id: 'hype',
+    name: 'Hype Coach',
+    badge: 'Energy 24/7',
+    color: '#D97706',
+    quote:
+      '"LET\'S GO! Your readiness just hit 91/100 and you\'re 1 workout away from unlocking your +600 kcal Weekend Cheat Meal Pass. Time to break PRs!"',
+    tag: 'Momentum & streak energy',
+  },
+  {
+    id: 'science',
+    name: 'Sports Scientist',
+    badge: 'Evidence-First',
+    color: '#2563EB',
+    quote:
+      '"Your rolling 7-day weight trend plateaued with 92% logging adherence. Applying a -125 kcal deterministic adjustment while holding 2.1g/kg protein."',
+    tag: 'Precision biomechanics & macros',
+  },
+  {
+    id: 'supportive',
+    name: 'Supportive Mentor',
+    badge: 'Balanced',
+    color: '#059669',
+    quote:
+      '"Rough sleep last night? No stress — I scaled today\'s Upper Power volume down 15% and swapped lunch to Grilled Chicken Shawarma Bowl so you stay consistent."',
+    tag: 'Sustainable long-term wins',
+  },
+];
+
+const DEMO_FOODS = [
+  { id: 'chicken-raw', name: 'Chicken Breast — Raw', kcal100: 120, p100: 22.5, c100: 0, f100: 2.6, servingG: 150 },
+  { id: 'chicken-grilled', name: 'Chicken Breast — Grilled', kcal100: 165, p100: 31, c100: 0, f100: 3.6, servingG: 150 },
+  { id: 'chicken-boiled', name: 'Chicken Breast — Boiled', kcal100: 151, p100: 28.9, c100: 0, f100: 3.2, servingG: 150 },
+  { id: 'rice-cooked', name: 'Basmati Rice — Cooked', kcal100: 130, p100: 2.7, c100: 28.2, f100: 0.3, servingG: 200 },
+  { id: 'greek-yogurt', name: 'Almarai Greek Yogurt', kcal100: 97, p100: 10.0, c100: 4.5, f100: 4.2, servingG: 170 },
+  { id: 'olive-oil', name: 'Extra Virgin Olive Oil', kcal100: 884, p100: 0, c100: 0, f100: 100, servingG: 15 },
+];
+
+const UNIT_GRAMS: Record<string, { label: string; toG: (v: number, srv: number) => number }> = {
+  g: { label: 'Grams (g)', toG: (v) => v },
+  kg: { label: 'Kilograms (kg)', toG: (v) => v * 1000 },
+  lb: { label: 'Pounds (lb)', toG: (v) => v * 453.592 },
+  cup: { label: 'Cups (cup)', toG: (v) => v * 240 },
+  tbsp: { label: 'Tablespoons (tbsp)', toG: (v) => v * 15 },
+  serving: { label: 'Servings', toG: (v, srv) => v * srv },
+};
+
+const CHAPTERS = [
+  {
+    num: '01 · ONBOARDING',
+    title: 'A 1-on-1 AI Interview — Not Boring Forms',
+    desc: 'Right after signup, your named AI coach interviews you about your body, injuries, Halal rules, schedule, and personality preference, then builds your exact training split and daily macros.',
+    badge: '60-Second Custom Blueprint',
+    color: '#2563EB',
+    metric: '100% Personalized',
+    previewTitle: 'Coach Marcus · Onboarding Chat',
+    previewLines: [
+      'Goal locked: Powerbuilding (82kg -> 85kg lean)',
+      'Diet rules: Strict Halal · Peanut-free · UAE macros',
+      'Program built: 4-Day Upper/Lower Power + Hypertrophy',
+      'Daily Target: 2,640 kcal · 195g P · 285g C · 72g F',
+    ],
+  },
+  {
+    num: '02 · PRECISION FUEL',
+    title: 'Exact Units, Live Barcode Scanner & A-Z Recipes',
+    desc: 'Search 70+ preparation-specific foods (raw, grilled, boiled, air-fried, pan-fried), scan any grocery barcode live with your camera, log in g/kg/lb/cups/tbsp, and cook exact-calorie recipes.',
+    badge: 'MyFitnessPal-Speed + GCC Native',
+    color: '#E84C22',
+    metric: '0 Hidden Calories',
+    previewTitle: 'Live Barcode & Portion Popup',
+    previewLines: [
+      'Scanned #6281007041123 · Almarai Greek Yogurt',
+      'Exact Unit: 1.5 cups (360g) · Match Package Label ready',
+      'Macros: 349 kcal · 36.0g P · 16.2g C · 15.1g F',
+      'Includes Micronutrients + Creatine & Vitamin Stack',
+    ],
+  },
+  {
+    num: '03 · COMPLETE WORKOUTS',
+    title: 'Full 5-Phase A-to-Z Pro Sessions',
+    desc: 'Never walk into the gym guessing. Every trusted workout includes Dynamic Warm-Up, Main Lifts with double progression & rest timers, Optional Mobility, Post-Workout Cardio, and Static Cool-Down.',
+    badge: 'Warm-Up -> Lifts -> Cardio -> Stretch',
+    color: '#059669',
+    metric: '5 Structured Phases',
+    previewTitle: 'Upper Power · 5-Phase Pro Flow',
+    previewLines: [
+      'Phase 1: Band Pull-Aparts + Ramp-Up Sets (6 min)',
+      'Phase 2: Barbell Bench 4x6 @ 85kg (+2.5kg PR!)',
+      'Phase 3: Optional Thoracic & Shoulder Mobility (5 min)',
+      'Phase 4 & 5: Incline Zone-2 Walk + Box Breathing',
+    ],
+  },
+  {
+    num: '04 · EARN-IT REWARDS',
+    title: 'Proactive Coach Push & Earned Cheat Meals',
+    desc: 'Stay locked in with streaks, athlete XP levels, daily hustle quests, a +250 kcal Refeed Bonus, and an unlockable Weekend Cheat Meal Pass (+600 kcal) once you complete your weekly sessions.',
+    badge: 'Gamified Discipline',
+    color: '#D97706',
+    metric: '4/4 Sessions = Unlocked',
+    previewTitle: 'Reward Vault · Weekend Pass Ready',
+    previewLines: [
+      'Weekly Sessions: 4 / 4 Completed (100% Hustle)',
+      'Refeed Bonus: +250 kcal (+50g C, +12g P) Ready',
+      'Weekend Cheat Meal Pass (+600 kcal): UNLOCKED',
+      'Coach Push: "You earned it — back on target Sunday!"',
+    ],
+  },
+];
+
+const MUSCLES = [
+  { name: 'Chest & Front Delts', pct: 92, sets: '16 sets', color: '#E84C22' },
+  { name: 'Back & Lats', pct: 86, sets: '15 sets', color: '#2563EB' },
+  { name: 'Quads & Glutes', pct: 88, sets: '14 sets', color: '#059669' },
+  { name: 'Arms & Rear Delts', pct: 76, sets: '12 sets', color: '#D97706' },
+];
+
+export const App: React.FC = () => {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [scrollY, setScrollY] = useState(0);
+  const [scrollPct, setScrollPct] = useState(0);
+  const [activeChapter, setActiveChapter] = useState(0);
+  const [playTab, setPlayTab] = useState<'coach' | 'nutrition' | 'savings'>('coach');
+  const [personaId, setPersonaId] = useState('drill');
+  const [foodId, setFoodId] = useState('chicken-raw');
+  const [qty, setQty] = useState('250');
+  const [unit, setUnit] = useState('g');
+  const [ptSpend, setPtSpend] = useState(450);
+  const [ramadanMode, setRamadanMode] = useState(false);
+  const [barsVisible, setBarsVisible] = useState(false);
+
+  const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const telemetryRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrollY(y);
+      const docH = document.documentElement.scrollHeight - window.innerHeight;
+      setScrollPct(docH > 0 ? Math.min(100, (y / docH) * 100) : 0);
+
+      // Update active scrollytelling chapter based on viewport center
+      const mid = window.innerHeight * 0.45;
+      chapterRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= mid && rect.bottom >= mid - 120) {
+          setActiveChapter(idx);
+        }
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            if (entry.target === telemetryRef.current) {
+              setBarsVisible(true);
+            }
+          }
+        });
+      },
+      { threshold: 0.15 },
+    );
+    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+    if (telemetryRef.current) io.observe(telemetryRef.current);
+    return () => io.disconnect();
+  }, []);
+
+  // Scroll-linked 3D fan physics (smoothly unfolds from 0px -> 420px scroll)
+  const fanProgress = Math.min(1, Math.max(0, scrollY / 420));
+  const leftX = -215 - fanProgress * 95;
+  const rightX = 215 + fanProgress * 95;
+  const sideRotate = 9 + fanProgress * 8;
+  const centerScale = 1 + fanProgress * 0.06;
+  const badgeShift = fanProgress * 36;
+
+  const activePersona = COACH_PERSONAS.find((p) => p.id === personaId) ?? COACH_PERSONAS[0];
+  const activeFood = DEMO_FOODS.find((f) => f.id === foodId) ?? DEMO_FOODS[0];
+
+  const liveMacros = useMemo(() => {
+    const num = Math.max(0, Number(qty) || 0);
+    const grams = Math.round(UNIT_GRAMS[unit].toG(num, activeFood.servingG));
+    const factor = grams / 100;
+    return {
+      grams,
+      kcal: Math.round(activeFood.kcal100 * factor),
+      p: Number((activeFood.p100 * factor).toFixed(1)),
+      c: Number((activeFood.c100 * factor).toFixed(1)),
+      f: Number((activeFood.f100 * factor).toFixed(1)),
+    };
+  }, [activeFood, qty, unit]);
+
+  const annualSavings = Math.max(0, ptSpend * 12 - 119);
+  const currentChap = CHAPTERS[activeChapter];
+
+  const appLaunchUrl = 'http://localhost:5173';
+
+  return (
+    <div>
+      {/* Top Scroll Progress Indicator */}
+      <div className="scroll-progress" style={{ width: `${scrollPct}%` }} />
+
+      {/* Floating Glass Pill Navbar */}
+      <header className="nav-wrap">
+        <nav className={`nav-pill ${scrollY > 60 ? 'compact' : ''}`}>
+          <a href="#top" className="brand">
+            <span className="brand-mark">A</span>
+            <span>AthleOS</span>
+          </a>
+          <div className="nav-links">
+            <a href="#telemetry">Telemetry</a>
+            <a href="#story">How It Works</a>
+            <a href="#playground">Try Live</a>
+            <a href="#ramadan">GCC &amp; Ramadan</a>
+            <a href="#pricing">Pricing</a>
+          </div>
+          <div className="nav-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              title="Switch Light / Dark Mode"
+              aria-label="Switch theme"
+            >
+              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
+            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-accent btn-sm">
+              Open App <ArrowRight size={14} />
+            </a>
+          </div>
+        </nav>
+      </header>
+
+      {/* HERO SECTION — HYBRID A (Crisp Editorial) + B (3-Phone 3D Scroll Fan) */}
+      <section id="top" className="hero container">
+        <div className="proof-pill">
+          <span className="proof-dot" />
+          <span>100% AI Coaching · $0 Human Trainer Fees · Built for GCC &amp; Global</span>
+        </div>
+        <h1>
+          Fire Your <span className="accent-word">$500/mo</span> Trainer.
+          <br />
+          Meet Your <span className="cobalt-word">24/7 AI</span> Coach.
+        </h1>
+        <p className="hero-sub">
+          AthleOS unites a 24/7 named AI coach, MyFitnessPal-speed exact gram &amp; barcode nutrition, complete
+          5-phase A-to-Z workouts, and earned cheat-meal rewards — all in your pocket.
+        </p>
+        <div className="hero-ctas">
+          <a href="#playground" className="btn btn-accent">
+            Try Live Interactive Demo <Sparkles size={16} />
+          </a>
+          <a href="#story" className="btn btn-ghost">
+            Scroll the Experience <ArrowRight size={16} />
+          </a>
+        </div>
+
+        {/* Scroll-Reactive 3-Phone 3D Telemetry Fan */}
+        <div className="fan-stage">
+          {/* Floating Parallax Pills */}
+          <div
+            className="float-badge"
+            style={{ top: 24, left: 20, transform: `translateY(${-badgeShift}px)` }}
+          >
+            <Barcode size={16} color="#2563EB" />
+            <span>Live Camera Barcode Scanner</span>
+          </div>
+          <div
+            className="float-badge"
+            style={{ top: 34, right: 20, transform: `translateY(${badgeShift * 0.7}px)` }}
+          >
+            <Flame size={16} color="#E84C22" />
+            <span>+250 kcal Refeed Earned</span>
+          </div>
+          <div
+            className="float-badge"
+            style={{ bottom: 26, left: 48, transform: `translateY(${badgeShift * 0.6}px)` }}
+          >
+            <Scale size={16} color="#059669" />
+            <span>Exact: 1.5 cups · 360g</span>
+          </div>
+
+          {/* Left Phone — Option A Crisp Light Food & Barcode Card */}
+          <div
+            className="fan-phone light-card"
+            style={{
+              zIndex: 2,
+              transform: `translateX(${leftX}px) translateY(${18 + fanProgress * 10}px) rotateZ(-${sideRotate}deg) rotateY(14deg)`,
+            }}
+          >
+            <div className="phone-notch" />
+            <span style={{ fontSize: 10, fontWeight: 900, color: '#E84C22', letterSpacing: '0.08em' }}>
+              BARCODE + EXACT GRAMS
+            </span>
+            <div style={{ fontSize: 17, fontWeight: 900, lineHeight: 1.15 }}>Chicken Breast — Raw</div>
+            <div
+              className="tabular"
+              style={{ background: '#F3F4F6', borderRadius: 14, padding: 12, fontWeight: 900, fontSize: 15 }}
+            >
+              250 g · 300 kcal
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748B', marginTop: 2 }}>
+                Supports g · kg · lb · cups · tbsp
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              <div style={{ background: '#FEE2E2', color: '#B91C1C', padding: 8, borderRadius: 10, textAlign: 'center' }}>
+                <div style={{ fontSize: 14, fontWeight: 900 }}>56.3g</div>
+                <div style={{ fontSize: 9, fontWeight: 800 }}>PRO</div>
+              </div>
+              <div style={{ background: '#DBEAFE', color: '#1D4ED8', padding: 8, borderRadius: 10, textAlign: 'center' }}>
+                <div style={{ fontSize: 14, fontWeight: 900 }}>0g</div>
+                <div style={{ fontSize: 9, fontWeight: 800 }}>CARB</div>
+              </div>
+              <div style={{ background: '#FEF3C7', color: '#B45309', padding: 8, borderRadius: 10, textAlign: 'center' }}>
+                <div style={{ fontSize: 14, fontWeight: 900 }}>6.5g</div>
+                <div style={{ fontSize: 9, fontWeight: 800 }}>FAT</div>
+              </div>
+            </div>
+            <div
+              style={{
+                marginTop: 'auto',
+                background: '#111827',
+                color: '#FFFFFF',
+                borderRadius: 12,
+                padding: '11px 12px',
+                fontSize: 12,
+                fontWeight: 800,
+                textAlign: 'center',
+              }}
+            >
+              Add 300 kcal to Lunch ✓
+            </div>
+          </div>
+
+          {/* Center Phone — Option B Obsidian Precision Telemetry */}
+          <div
+            className="fan-phone obsidian-card"
+            style={{
+              zIndex: 5,
+              transform: `scale(${centerScale}) translateY(${-fanProgress * 18}px)`,
+            }}
+          >
+            <div className="phone-notch" style={{ background: 'rgba(148,163,184,0.28)' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 10, fontWeight: 900, color: '#60A5FA', letterSpacing: '0.08em' }}>
+                COACH MARCUS · 24/7 AI
+              </span>
+              <span
+                style={{
+                  background: '#059669',
+                  color: '#FFF',
+                  fontSize: 9.5,
+                  fontWeight: 900,
+                  padding: '3px 7px',
+                  borderRadius: 99,
+                }}
+              >
+                91 READY
+              </span>
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 900 }}>Daily Precision Target</div>
+            <div
+              style={{
+                width: 132,
+                height: 132,
+                borderRadius: '50%',
+                border: '10px solid #2563EB',
+                margin: '4px auto',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <span className="tabular" style={{ fontSize: 28, fontWeight: 900 }}>
+                2,640
+              </span>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#93C5FD' }}>KCAL TARGET</span>
+            </div>
+            <div
+              style={{
+                background: '#1E293B',
+                borderRadius: 14,
+                padding: 11,
+                fontSize: 11.5,
+                lineHeight: 1.4,
+                color: '#E2E8F0',
+              }}
+            >
+              "Hit 85kg × 6 on Bench today and your Weekend Cheat Meal Pass unlocks immediately."
+            </div>
+            <div
+              style={{
+                marginTop: 'auto',
+                background: '#2563EB',
+                color: '#FFFFFF',
+                borderRadius: 12,
+                padding: '11px 12px',
+                fontSize: 12,
+                fontWeight: 800,
+                textAlign: 'center',
+              }}
+            >
+              Start 5-Phase Upper Power →
+            </div>
+          </div>
+
+          {/* Right Phone — Reward Vault & Muscle Activation */}
+          <div
+            className="fan-phone slate-card"
+            style={{
+              zIndex: 2,
+              transform: `translateX(${rightX}px) translateY(${18 + fanProgress * 10}px) rotateZ(${sideRotate}deg) rotateY(-14deg)`,
+            }}
+          >
+            <div className="phone-notch" style={{ background: 'rgba(148,163,184,0.28)' }} />
+            <span style={{ fontSize: 10, fontWeight: 900, color: '#FBBF24', letterSpacing: '0.08em' }}>
+              EARN-IT REWARD VAULT
+            </span>
+            <div style={{ fontSize: 17, fontWeight: 900 }}>Weekend Cheat Pass</div>
+            <div
+              style={{
+                background: 'rgba(217, 119, 6, 0.16)',
+                border: '1px solid rgba(251, 191, 36, 0.4)',
+                borderRadius: 14,
+                padding: 12,
+              }}
+            >
+              <div style={{ fontSize: 26, fontWeight: 900, color: '#FBBF24' }}>4 / 4</div>
+              <div style={{ fontSize: 11, color: '#E2E8F0', marginTop: 2 }}>Weekly Workouts Crushed</div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
+              <div style={{ fontSize: 10, fontWeight: 800, color: '#94A3B8' }}>WEEKLY MUSCLE ACTIVATION</div>
+              {MUSCLES.slice(0, 3).map((m) => (
+                <div key={m.name}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700, marginBottom: 3 }}>
+                    <span>{m.name}</span>
+                    <span>{m.pct}%</span>
+                  </div>
+                  <div style={{ height: 6, background: '#26324A', borderRadius: 99 }}>
+                    <div style={{ width: `${m.pct}%`, height: '100%', background: m.color, borderRadius: 99 }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              style={{
+                marginTop: 'auto',
+                background: '#D97706',
+                color: '#FFFFFF',
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 11.5,
+                fontWeight: 900,
+                textAlign: 'center',
+              }}
+            >
+              CLAIM +600 KCAL PASS
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* KINETIC MARQUEE RIBBON */}
+      <div className="marquee-band">
+        <div className="marquee-track">
+          {[...Array(2)].map((_, idx) => (
+            <React.Fragment key={idx}>
+              {[
+                '100% AI · Zero Human Trainer Fees',
+                '70+ Preparation-Specific Foods',
+                'Cross-Browser Live Barcode Scanner',
+                '5-Phase A-to-Z Workouts',
+                'Exact g / kg / lb / cups / tbsp Logging',
+                'GCC Halal & Ramadan Mode Native',
+                'Earn-It Cheat Meal & Refeed Vault',
+                'Evidence-Based Supplements Stack',
+              ].map((item) => (
+                <span key={`${idx}-${item}`} className="marquee-item">
+                  <span className="marquee-dot" />
+                  {item}
+                </span>
+              ))}
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+
+      {/* OBSIDIAN TELEMETRY BAND (Option B Signature + Animated Muscle Bars) */}
+      <section id="telemetry" ref={telemetryRef} className="obsidian-section">
+        <div className="container">
+          <div className="reveal">
+            <div className="section-eyebrow" style={{ color: '#60A5FA' }}>
+              Deterministic Sports Science × 24/7 AI
+            </div>
+            <h2 className="section-title">Precision That Beats Guesswork.</h2>
+            <p className="section-sub">
+              Every calorie, gram, progressive overload jump, and readiness score is computed by deterministic sports
+              science engines — while your AI coach delivers 24/7 human-like motivation.
+            </p>
+          </div>
+
+          <div className="stats-grid reveal">
+            <div className="stat-card">
+              <div className="stat-value tabular" style={{ color: '#60A5FA' }}>
+                24/7
+              </div>
+              <div className="stat-label">Always-on AI Coach in your pocket</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value tabular" style={{ color: '#E84C22' }}>
+                $0
+              </div>
+              <div className="stat-label">Human personal trainer fees required</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value tabular" style={{ color: '#10B981' }}>
+                70+
+              </div>
+              <div className="stat-label">Verified raw/cooked food variants + global barcodes</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value tabular" style={{ color: '#F59E0B' }}>
+                5-Phase
+              </div>
+              <div className="stat-label">Warm-Up · Lifts · Mobility · Cardio · Cool-Down</div>
+            </div>
+          </div>
+
+          {/* Animated Scroll-Triggered Muscle Activation Card */}
+          <div
+            className="reveal"
+            style={{
+              marginTop: 32,
+              background: 'var(--obsidian-card)',
+              border: '1px solid var(--obsidian-border)',
+              borderRadius: 24,
+              padding: 28,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 900, color: '#60A5FA', letterSpacing: '0.1em' }}>
+                  LIVE TELEMETRY PREVIEW
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>Weekly Muscle Activation Heatmap</div>
+              </div>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: '#94A3B8' }}>
+                Auto-balanced by AthleOS Progression Engine
+              </span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 20 }}>
+              {MUSCLES.map((m) => (
+                <div key={m.name} className="muscle-row">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 13.5, fontWeight: 800 }}>{m.name}</span>
+                    <span
+                      className="tabular"
+                      style={{
+                        background: m.color,
+                        color: '#FFF',
+                        fontSize: 11,
+                        fontWeight: 900,
+                        padding: '2px 8px',
+                        borderRadius: 99,
+                      }}
+                    >
+                      {m.pct}% · {m.sets}
+                    </span>
+                  </div>
+                  <div className="muscle-track">
+                    <div
+                      className="muscle-fill"
+                      style={{ width: barsVisible ? `${m.pct}%` : '4%', background: m.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* STICKY SCROLLYTELLING SECTION — SCROLLING MORPHS THE LIVE PREVIEW */}
+      <section id="story" className="story-section container">
+        <div className="reveal">
+          <div className="section-eyebrow">Scroll-Driven Walkthrough</div>
+          <h2 className="section-title">From Signup Chat to Daily PRs.</h2>
+          <p className="section-sub">
+            Scroll down or click any chapter to watch how AthleOS guides your entire fitness, nutrition, and lifestyle
+            day from A to Z.
+          </p>
+        </div>
+
+        <div className="story-grid">
+          <div className="chapters-col">
+            {CHAPTERS.map((chap, idx) => (
+              <div
+                key={chap.num}
+                ref={(el) => {
+                  chapterRefs.current[idx] = el;
+                }}
+                className={`chapter-card ${activeChapter === idx ? 'active' : ''}`}
+                onClick={() => setActiveChapter(idx)}
+              >
+                <div className="chapter-num" style={{ color: chap.color }}>
+                  {chap.num}
+                </div>
+                <h3>{chap.title}</h3>
+                <p>{chap.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="sticky-preview">
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+                <span
+                  style={{
+                    background: currentChap.color,
+                    color: '#FFFFFF',
+                    fontSize: 11,
+                    fontWeight: 900,
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {currentChap.badge}
+                </span>
+                <span className="tabular" style={{ fontSize: 12, fontWeight: 800, color: '#94A3B8' }}>
+                  0{activeChapter + 1} / 04
+                </span>
+              </div>
+              <div style={{ fontSize: 26, fontWeight: 900, marginBottom: 8 }}>{currentChap.previewTitle}</div>
+              <div style={{ fontSize: 13.5, color: '#94A3B8', marginBottom: 22 }}>{currentChap.metric}</div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {currentChap.previewLines.map((line) => (
+                  <div
+                    key={line}
+                    style={{
+                      background: 'var(--obsidian-card)',
+                      border: '1px solid var(--obsidian-border)',
+                      borderRadius: 14,
+                      padding: '13px 15px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                    }}
+                  >
+                    <Check size={16} color={currentChap.color} style={{ flexShrink: 0 }} />
+                    <span>{line}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700 }}>
+                Approval-gated AI · Safety guardrails always active
+              </span>
+              <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-accent btn-sm">
+                Try This Live →
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* INTERACTIVE LIVE PLAYGROUND */}
+      <section id="playground" className="playground-section">
+        <div className="container">
+          <div className="reveal">
+            <div className="section-eyebrow" style={{ color: 'var(--cobalt)' }}>
+              Interactive Sandbox
+            </div>
+            <h2 className="section-title">Test-Drive AthleOS Right Here.</h2>
+            <p className="section-sub">
+              Don't just read static claims — switch your AI coach's personality, calculate exact food macros in any
+              unit, or compute how much you save by firing expensive monthly trainers.
+            </p>
+          </div>
+
+          <div className="tab-strip">
+            <button
+              type="button"
+              className={`tab-btn ${playTab === 'coach' ? 'active' : ''}`}
+              onClick={() => setPlayTab('coach')}
+            >
+              <Brain size={15} /> AI Coach Personalities
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${playTab === 'nutrition' ? 'active' : ''}`}
+              onClick={() => setPlayTab('nutrition')}
+            >
+              <Utensils size={15} /> Exact Food &amp; Unit Engine
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${playTab === 'savings' ? 'active' : ''}`}
+              onClick={() => setPlayTab('savings')}
+            >
+              <Trophy size={15} /> PT Cost Savings Calculator
+            </button>
+          </div>
+
+          <div className="playground-card reveal">
+            {playTab === 'coach' && (
+              <div className="playground-grid">
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--accent)', marginBottom: 8 }}>
+                    CUSTOMIZABLE COACH IDENTITY
+                  </div>
+                  <h3 style={{ fontSize: 26, fontWeight: 900, marginBottom: 12 }}>
+                    Pick the exact coaching voice that pushes YOU.
+                  </h3>
+                  <p style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 20 }}>
+                    Name your AI coach, choose their avatar, and switch personalities anytime inside Settings — from
+                    no-excuses Drill Sergeant to evidence-first Sports Scientist.
+                  </p>
+                  <div className="chip-row">
+                    {COACH_PERSONAS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`chip ${personaId === p.id ? 'active' : ''}`}
+                        onClick={() => setPersonaId(p.id)}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: 'var(--obsidian)',
+                    color: '#F8FAFC',
+                    borderRadius: 22,
+                    padding: 24,
+                    border: `2px solid ${activePersona.color}`,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                    <div style={{ fontWeight: 900, fontSize: 16 }}>Coach Marcus · {activePersona.name}</div>
+                    <span
+                      style={{
+                        background: activePersona.color,
+                        color: '#FFF',
+                        fontSize: 10.5,
+                        fontWeight: 900,
+                        padding: '4px 9px',
+                        borderRadius: 99,
+                      }}
+                    >
+                      {activePersona.badge}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 15.5, lineHeight: 1.55, color: '#E2E8F0', marginBottom: 16 }}>
+                    {activePersona.quote}
+                  </p>
+                  <div style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700 }}>
+                    Mode: {activePersona.tag} · Available 24/7 anywhere
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {playTab === 'nutrition' && (
+              <div className="playground-grid">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--cobalt)', marginBottom: 8 }}>
+                      EXACT PORTION &amp; PREPARATION ENGINE
+                    </div>
+                    <h3 style={{ fontSize: 25, fontWeight: 900 }}>Log exact grams, lbs, cups, or tablespoons.</h3>
+                  </div>
+                  <div className="chip-row">
+                    {DEMO_FOODS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        className={`chip ${foodId === f.id ? 'active' : ''}`}
+                        onClick={() => setFoodId(f.id)}
+                      >
+                        {f.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 10 }}>
+                    <input
+                      className="field-input tabular"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                      aria-label="Food quantity"
+                    />
+                    <select
+                      className="field-input"
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value)}
+                      aria-label="Food unit"
+                    >
+                      {Object.entries(UNIT_GRAMS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: 'var(--obsidian)',
+                    color: '#F8FAFC',
+                    borderRadius: 22,
+                    padding: 24,
+                    border: '1px solid var(--obsidian-border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <span style={{ fontWeight: 900, fontSize: 16 }}>{activeFood.name}</span>
+                    <span className="tabular" style={{ fontSize: 12.5, fontWeight: 800, color: '#60A5FA' }}>
+                      = {liveMacros.grams}g
+                    </span>
+                  </div>
+                  <div className="tabular" style={{ fontSize: 44, fontWeight: 900, color: '#FFFFFF', marginBottom: 14 }}>
+                    {liveMacros.kcal} <span style={{ fontSize: 16, color: '#94A3B8' }}>kcal</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                    <div style={{ background: '#1E293B', borderRadius: 12, padding: 12, textAlign: 'center' }}>
+                      <div className="tabular" style={{ fontSize: 20, fontWeight: 900, color: '#E84C22' }}>
+                        {liveMacros.p}g
+                      </div>
+                      <div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 800 }}>Protein</div>
+                    </div>
+                    <div style={{ background: '#1E293B', borderRadius: 12, padding: 12, textAlign: 'center' }}>
+                      <div className="tabular" style={{ fontSize: 20, fontWeight: 900, color: '#3B82F6' }}>
+                        {liveMacros.c}g
+                      </div>
+                      <div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 800 }}>Carbs</div>
+                    </div>
+                    <div style={{ background: '#1E293B', borderRadius: 12, padding: 12, textAlign: 'center' }}>
+                      <div className="tabular" style={{ fontSize: 20, fontWeight: 900, color: '#F59E0B' }}>
+                        {liveMacros.f}g
+                      </div>
+                      <div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 800 }}>Fat</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {playTab === 'savings' && (
+              <div className="playground-grid">
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--emerald)', marginBottom: 8 }}>
+                    WHY 100% AI WINS
+                  </div>
+                  <h3 style={{ fontSize: 26, fontWeight: 900, marginBottom: 12 }}>
+                    Stop paying thousands for 3 hours a week.
+                  </h3>
+                  <p style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 20 }}>
+                    Slide your current monthly personal trainer cost to see how much you save every year with AthleOS
+                    coaching you 24/7.
+                  </p>
+                  <label style={{ display: 'block', fontSize: 13.5, fontWeight: 800, marginBottom: 10 }}>
+                    Typical Human PT Cost:{' '}
+                    <span className="tabular" style={{ color: 'var(--accent)' }}>
+                      ${ptSpend} / month
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={150}
+                    max={1000}
+                    step={25}
+                    value={ptSpend}
+                    onChange={(e) => setPtSpend(Number(e.target.value))}
+                    style={{ width: '100%', accentColor: '#E84C22', cursor: 'pointer' }}
+                  />
+                </div>
+                <div
+                  style={{
+                    background: 'var(--obsidian)',
+                    color: '#F8FAFC',
+                    borderRadius: 22,
+                    padding: 26,
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 900, color: '#34D399', letterSpacing: '0.1em' }}>
+                    YOU SAVE EVERY YEAR
+                  </div>
+                  <div className="tabular" style={{ fontSize: 52, fontWeight: 900, margin: '8px 0', color: '#FFFFFF' }}>
+                    ${annualSavings.toLocaleString()}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: '#94A3B8' }}>
+                    While getting 24/7 AI workouts, exact nutrition, barcode scanning &amp; recovery guidance anywhere.
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* GCC / UAE-FIRST + INTERACTIVE RAMADAN MODE */}
+      <section id="ramadan" className="container" style={{ padding: '92px 24px' }}>
+        <div
+          className="reveal"
+          style={{
+            background: ramadanMode ? '#0F172A' : 'var(--bg-elevated)',
+            color: ramadanMode ? '#F8FAFC' : 'var(--text)',
+            border: '1px solid var(--border)',
+            borderRadius: 28,
+            padding: '36px 32px',
+            boxShadow: 'var(--shadow-lg)',
+            transition: 'all 0.35s ease',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <div>
+              <div className="section-eyebrow" style={{ color: ramadanMode ? '#FBBF24' : 'var(--cobalt)' }}>
+                Built for UAE, GCC &amp; Global Athletes
+              </div>
+              <h2 className="section-title" style={{ marginBottom: 8 }}>
+                1-Tap Halal &amp; Ramadan Adaptation.
+              </h2>
+              <p style={{ fontSize: 15, color: ramadanMode ? '#CBD5E1' : 'var(--text-muted)', maxWidth: 600 }}>
+                Flip the live switch to see how AthleOS shifts your entire meal schedule, hydration timing, and training
+                volume automatically during Ramadan.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`btn ${ramadanMode ? 'btn-accent' : 'btn-cobalt'}`}
+              onClick={() => setRamadanMode((r) => !r)}
+            >
+              <Moon size={16} /> Ramadan Mode: {ramadanMode ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 16,
+              marginTop: 28,
+            }}
+          >
+            {(ramadanMode
+              ? [
+                  { t: 'Suhoor (04:15 AM)', d: 'Slow-digesting Oats + Greek Yogurt + 40g Protein + Electrolytes' },
+                  { t: 'Iftar (06:35 PM)', d: '3 Medjool Dates + Water + Grilled Chicken Machboos (Balanced)' },
+                  { t: 'Training Window (09:00 PM)', d: 'Post-Taraweeh Strength · Volume smart-scaled -15% Week 1' },
+                  { t: 'Pre-Sleep Fuel (11:30 PM)', d: 'Casein / Labneh + Honey + Magnesium Glycinate' },
+                ]
+              : [
+                  { t: 'Breakfast (08:00 AM)', d: '3-Egg Shakshuka + Sourdough + Vitamin D3+K2 & Omega-3' },
+                  { t: 'Lunch (01:30 PM)', d: 'Grilled Chicken Shawarma Bowl — Exact Weighed Grams' },
+                  { t: 'Training Window (06:00 PM)', d: 'Full 5-Phase Upper Power + 5g Creatine Monohydrate' },
+                  { t: 'Dinner (08:30 PM)', d: 'Grilled Salmon + Basmati Rice + Steamed Broccoli' },
+                ]
+            ).map((slot) => (
+              <div
+                key={slot.t}
+                style={{
+                  background: ramadanMode ? '#1E293B' : 'var(--bg-subtle)',
+                  borderRadius: 18,
+                  padding: 18,
+                  border: ramadanMode ? '1px solid #334155' : '1px solid var(--border)',
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 900, color: ramadanMode ? '#FBBF24' : 'var(--cobalt)' }}>
+                  {slot.t}
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 6, lineHeight: 1.45 }}>{slot.d}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* PRICING & FINAL CTA */}
+      <section id="pricing" className="container" style={{ paddingBottom: 96 }}>
+        <div className="reveal" style={{ textAlign: 'center', maxWidth: 640, margin: '0 auto' }}>
+          <div className="section-eyebrow">Simple Pricing</div>
+          <h2 className="section-title">World-Class Coaching For Less Than One Coffee A Week.</h2>
+        </div>
+
+        <div className="pricing-grid reveal">
+          <div className="price-card">
+            <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--text-muted)' }}>ATHLEOS FREE</div>
+            <div className="tabular" style={{ fontSize: 44, fontWeight: 900 }}>
+              $0 <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>/ forever</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, fontWeight: 600 }}>
+              {[
+                '1-on-1 AI Coach Onboarding Interview',
+                '70+ Verified Food Search & Exact Unit Logging',
+                'Live Camera Barcode Scanner',
+                'Trusted 5-Phase A-to-Z Workout Programs',
+                'Supplements & Hydration Tracker',
+              ].map((item) => (
+                <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Check size={16} color="#059669" /> <span>{item}</span>
+                </div>
+              ))}
+            </div>
+            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-dark" style={{ marginTop: 'auto' }}>
+              Start Free Now
+            </a>
+          </div>
+
+          <div className="price-card featured">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, fontWeight: 900, color: '#60A5FA' }}>ATHLEOS PRO · 24/7 AI COACH</span>
+              <span style={{ background: '#E84C22', color: '#FFF', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 99 }}>
+                MOST POPULAR
+              </span>
+            </div>
+            <div className="tabular" style={{ fontSize: 44, fontWeight: 900 }}>
+              $9.99 <span style={{ fontSize: 15, color: '#94A3B8' }}>/ month</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, fontWeight: 600, color: '#E2E8F0' }}>
+              {[
+                'Unlimited 24/7 AI Coach Chat & 6 Custom Personalities',
+                'Deterministic Weekly Calorie & Progression Auto-Adaptation',
+                'A-to-Z Precision Recipes, Micros & Hidden-Calorie Guardrails',
+                'Earn-It Reward Vault (+250 kcal Refeed & Cheat Meal Pass)',
+                'Ramadan Mode, Biomechanical Swaps & Recovery Readiness',
+              ].map((item) => (
+                <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Zap size={16} color="#60A5FA" /> <span>{item}</span>
+                </div>
+              ))}
+            </div>
+            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-cobalt" style={{ marginTop: 'auto' }}>
+              Launch Interactive App <ArrowRight size={16} />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <footer className="footer">
+        <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, color: 'var(--text)' }}>
+            <Dumbbell size={16} color="var(--cobalt)" /> AthleOS — 100% AI Fitness, Nutrition &amp; Lifestyle Platform
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <ShieldCheck size={14} color="var(--emerald)" /> Safety-First Deterministic Engines
+            </span>
+            <span>UAE / GCC &amp; Global</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
