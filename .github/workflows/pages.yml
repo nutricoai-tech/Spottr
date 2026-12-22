@@ -1,4 +1,4 @@
-name: Deploy AthleOS Public Demo to GitHub Pages
+name: Deploy AthleOS Website & App to GitHub Pages
 
 on:
   push:
@@ -27,10 +27,17 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @athleos/web build
       - run: pnpm --filter @athleos/mobile build
+      - name: Assemble combined Pages bundle (Website at /, Mobile App at /app/)
+        run: |
+          mkdir -p pages-dist/app
+          cp -r apps/web/dist/* pages-dist/
+          cp -r apps/mobile/dist/* pages-dist/app/
+          touch pages-dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/mobile/dist
+          path: pages-dist
 
   deploy:
     environment:
