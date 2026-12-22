@@ -437,45 +437,46 @@ export const App: React.FC = () => {
         }
       }
 
-      // Send live waitlist signup directly to founder inbox via FormSubmit AJAX
-      const mailResp = await fetch(FORMSUBMIT_AJAX_URL, {
+      // Instant optimistic confirmation in UI while delivering to founder inbox in background
+      const entry: WaitlistEntry = {
+        id: `wl-${Date.now()}`,
+        email: cleaned,
+        name: wlName.trim() || null,
+        goal: null,
+        createdAt: new Date().toISOString(),
+      };
+      const updated = [entry, ...wlEntries];
+      setWlEntries(updated);
+      setWlCount(updated.length);
+      try {
+        localStorage.setItem(LOCAL_WAITLIST_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore quota errors
+      }
+      setWlStatus("You're in! We'll notify you first when AthleOS launches.");
+      const submittedName = wlName.trim() || '(Not provided)';
+      setWlEmail('');
+      setWlName('');
+      setWlSubmitting(false);
+
+      void fetch(FORMSUBMIT_AJAX_URL, {
         method: 'POST',
+        keepalive: true,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
         body: JSON.stringify({
           email: cleaned,
-          name: wlName.trim() || '(Not provided)',
+          name: submittedName,
           _subject: 'New AthleOS Waitlist Signup!',
           _template: 'table',
           _captcha: 'false',
           source: 'AthleOS Landing Page',
           signed_up_at: new Date().toISOString(),
         }),
-      });
-
-      if (mailResp.ok) {
-        const entry: WaitlistEntry = {
-          id: `wl-${Date.now()}`,
-          email: cleaned,
-          name: wlName.trim() || null,
-          goal: null,
-          createdAt: new Date().toISOString(),
-        };
-        const updated = [entry, ...wlEntries];
-        setWlEntries(updated);
-        setWlCount(updated.length);
-        try {
-          localStorage.setItem(LOCAL_WAITLIST_KEY, JSON.stringify(updated));
-        } catch {
-          // ignore quota errors
-        }
-        setWlStatus("You're in! We'll notify you first when AthleOS launches.");
-        setWlEmail('');
-        setWlName('');
-        return;
-      }
+      }).catch(() => {});
+      return;
     } catch {
       // fallback to localStorage if network unavailable
     } finally {
