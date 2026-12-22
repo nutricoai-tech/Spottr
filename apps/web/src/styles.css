@@ -48,6 +48,7 @@
 html {
   scroll-behavior: smooth;
   scrollbar-width: none;
+  overflow-x: clip;
 }
 
 html::-webkit-scrollbar,
@@ -59,7 +60,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background 0.35s ease, color 0.35s ease;
   -webkit-font-smoothing: antialiased;
 }
@@ -242,6 +243,7 @@ body {
   padding: 122px 0 84px;
   text-align: center;
   position: relative;
+  overflow-x: clip;
 }
 
 .proof-pill {
@@ -1029,5 +1031,135 @@ body {
   }
   .float-badge {
     display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+  .nav-wrap {
+    top: 10px;
+    padding: 0 12px;
+  }
+  .nav-pill {
+    padding: 8px 12px;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 15px;
+    gap: 8px;
+  }
+  .nav-pill .btn-sm {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .hero {
+    padding: 86px 0 44px;
+  }
+  .proof-pill {
+    font-size: 11px;
+    padding: 6px 12px;
+    margin-bottom: 16px;
+    line-height: 1.3;
+  }
+  .hero-title {
+    font-size: 36px;
+    line-height: 1.08;
+    margin-bottom: 14px;
+  }
+  .hero-sub {
+    font-size: 15px;
+    line-height: 1.5;
+    margin-bottom: 22px;
+  }
+  .hero-ctas {
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .hero-ctas .btn {
+    width: 100%;
+    max-width: 310px;
+  }
+  .fan-stage {
+    height: 330px;
+    transform: scale(0.68);
+    transform-origin: center center;
+    margin: -20px auto 0;
+  }
+  .fan-phone {
+    width: 236px;
+    height: 410px;
+    padding: 15px;
+    border-radius: 30px;
+  }
+  /* Never leave elements invisible or shifted horizontally on narrow phones */
+  .reveal,
+  .reveal-left,
+  .reveal-right {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .kinetic-rail-section {
+    padding: 36px 0;
+  }
+  .kinetic-card {
+    width: 236px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .obsidian-section,
+  .story-section,
+  .playground-section {
+    padding: 54px 0;
+  }
+  .section-title {
+    font-size: 28px;
+    line-height: 1.12;
+  }
+  .section-sub {
+    font-size: 14.5px;
+  }
+  .stats-grid {
+    gap: 12px;
+    margin-top: 28px;
+  }
+  .stat-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .stat-value {
+    font-size: 28px;
+  }
+  .stat-label {
+    font-size: 12px;
+  }
+  .chapter-card,
+  .playground-card,
+  .price-card {
+    padding: 20px 18px;
+    border-radius: 20px;
+  }
+  .smash-stage {
+    padding: 22px 16px;
+    border-radius: 22px;
+    min-height: 290px;
+  }
+  .wallet-arena {
+    width: 256px;
+    height: 152px;
+  }
+  .hammer-arm {
+    right: -12px;
+    top: -40px;
+    transform: scale(0.84) rotate(22deg);
+  }
+  .waitlist-card {
+    padding: 24px 18px;
+    border-radius: 22px;
+  }
+  .footer {
+    padding: 32px 0 44px;
   }
 }
