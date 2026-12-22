@@ -187,6 +187,8 @@ export const App: React.FC = () => {
   const [ramadanMode, setRamadanMode] = useState(false);
   const [barsVisible, setBarsVisible] = useState(false);
   const [telemetryScroll, setTelemetryScroll] = useState(0);
+  const [walletSmashed, setWalletSmashed] = useState(false);
+  const [walletAnimating, setWalletAnimating] = useState(false);
 
   // Early-Access Waitlist State
   const [wlEmail, setWlEmail] = useState('');
@@ -322,6 +324,20 @@ export const App: React.FC = () => {
 
   const annualSavings = Math.max(0, ptSpend * 12 - 119);
   const currentChap = CHAPTERS[activeChapter];
+
+  const handleSmashWallet = () => {
+    if (walletAnimating || walletSmashed) return;
+    setWalletAnimating(true);
+    window.setTimeout(() => {
+      setWalletSmashed(true);
+      setWalletAnimating(false);
+    }, 340);
+  };
+
+  const handleResetWallet = () => {
+    setWalletSmashed(false);
+    setWalletAnimating(false);
+  };
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1253,6 +1269,106 @@ export const App: React.FC = () => {
             <strong>illustrative target pricing</strong> (subject to change before launch) so you can see how affordable
             24/7 AI coaching will be.
           </p>
+        </div>
+
+        {/* Interactive Click-to-Smash PT Wallet Comparison */}
+        <div className={`smash-stage reveal ${walletAnimating ? 'shaking' : ''}`}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 24 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.1em', color: '#60A5FA', textTransform: 'uppercase' }}>
+              Interactive Comparison · Click To Smash
+            </span>
+            {walletSmashed && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#1E293B', color: '#E2E8F0', border: '1px solid #334155' }}
+                onClick={handleResetWallet}
+              >
+                Smash Again ↻
+              </button>
+            )}
+          </div>
+
+          {!walletSmashed ? (
+            <div style={{ textAlign: 'center', position: 'relative', padding: '18px 0 10px' }}>
+              <div className="wallet-box" onClick={handleSmashWallet} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleSmashWallet()}>
+                {/* Swinging Barbell Hammer SVG */}
+                <div className={`hammer-arm ${walletAnimating ? 'smashing' : ''}`}>
+                  <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+                    <rect x="40" y="34" width="8" height="32" rx="4" transform="rotate(-35 40 34)" fill="#94A3B8" />
+                    <rect x="14" y="10" width="38" height="22" rx="7" transform="rotate(-35 14 10)" fill="#E84C22" stroke="#FFFFFF" strokeWidth="2.5" />
+                    <text x="29" y="25" fill="#FFFFFF" fontSize="9" fontWeight="900" transform="rotate(-35 29 25)">AI</text>
+                  </svg>
+                </div>
+
+                {/* Bloated Human PT Wallet SVG Card */}
+                <div
+                  style={{
+                    background: 'linear-gradient(145deg, #2A1F1D, #1B1618)',
+                    border: '2px solid #E84C22',
+                    borderRadius: 22,
+                    padding: '22px 20px',
+                    boxShadow: '0 22px 46px rgba(232,76,34,0.22)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <span style={{ fontSize: 10.5, fontWeight: 900, color: '#FCA5A5', letterSpacing: '0.08em' }}>
+                      HUMAN PT BILL
+                    </span>
+                    <span style={{ background: '#E84C22', color: '#FFF', fontSize: 10, fontWeight: 900, padding: '2px 8px', borderRadius: 99 }}>
+                      OVERPRICED
+                    </span>
+                  </div>
+                  <div className="tabular" style={{ fontSize: 42, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>
+                    $500<span style={{ fontSize: 15, color: '#FCA5A5' }}>/mo</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 8 }}>
+                    $6,000 / year · Only 3 hrs a week
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-accent"
+                style={{ marginTop: 22 }}
+                onClick={handleSmashWallet}
+              >
+                Click to Smash the $500/mo PT Bill
+              </button>
+            </div>
+          ) : (
+            <div style={{ position: 'relative', textAlign: 'center', padding: '10px 0' }}>
+              {/* Shattered PT Fee Shards Flying Out */}
+              <span className="shard fly-1" style={{ background: '#E84C22', color: '#FFF' }}>$500/mo</span>
+              <span className="shard fly-2" style={{ background: '#EF4444', color: '#FFF' }}>$6,000/yr</span>
+              <span className="shard fly-3" style={{ background: '#334155', color: '#FCA5A5' }}>Late Replies</span>
+              <span className="shard fly-4" style={{ background: '#334155', color: '#FCA5A5' }}>3 hrs/wk only</span>
+              <span className="shard fly-5" style={{ background: '#D97706', color: '#FFF' }}>PT Fees</span>
+              <span className="shard fly-6" style={{ background: '#E84C22', color: '#FFF' }}>PDF Plans</span>
+
+              {/* Clean Shattered Result Reveal */}
+              <div className="smashed-reveal">
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.45)', color: '#34D399', fontSize: 12, fontWeight: 900, padding: '5px 14px', borderRadius: 99, marginBottom: 14 }}>
+                  <Check size={14} /> PT BILL SMASHED · 98% CHEAPER
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 18, flexWrap: 'wrap' }}>
+                  <span className="tabular" style={{ fontSize: 28, fontWeight: 800, color: '#64748B', textDecoration: 'line-through' }}>
+                    $500/mo
+                  </span>
+                  <span className="tabular" style={{ fontSize: 54, fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.03em' }}>
+                    ~$9.99<span style={{ fontSize: 18, color: '#93C5FD' }}>/mo</span>
+                  </span>
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#CBD5E1', marginTop: 8 }}>
+                  Save <strong style={{ color: '#34D399' }}>$5,880+ every year</strong> with 24/7 AI workouts, barcode nutrition &amp; coaching everywhere.
+                </div>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 6 }}>
+                  *Estimated launch pricing — final pricing TBA when AthleOS publishes.
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pricing-grid reveal">

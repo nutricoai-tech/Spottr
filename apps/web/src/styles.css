@@ -766,6 +766,117 @@ body {
 }
 
 /* Pricing & Final CTA */
+.smash-stage {
+  position: relative;
+  background: var(--obsidian);
+  color: #F8FAFC;
+  border: 1px solid var(--obsidian-border);
+  border-radius: 28px;
+  padding: 36px 28px;
+  margin-top: 32px;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+
+.smash-stage.shaking {
+  animation: impactShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes impactShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-6px, 4px, 0); }
+  36% { transform: translate3d(6px, -4px, 0); }
+  54% { transform: translate3d(-4px, 3px, 0); }
+  72% { transform: translate3d(3px, -2px, 0); }
+}
+
+.wallet-box {
+  position: relative;
+  width: 280px;
+  margin: 0 auto;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallet-box:hover {
+  transform: translateY(-4px) scale(1.02);
+}
+
+.hammer-arm {
+  position: absolute;
+  top: -34px;
+  right: -18px;
+  transform-origin: 85% 85%;
+  transform: rotate(22deg);
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  pointer-events: none;
+}
+
+.hammer-arm.smashing {
+  animation: hammerStrike 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hammerStrike {
+  0% { transform: rotate(28deg) scale(1); }
+  35% { transform: rotate(46deg) scale(1.08); }
+  62% { transform: rotate(-42deg) scale(1.05); }
+  100% { transform: rotate(-18deg) scale(0.95); opacity: 0; }
+}
+
+.shard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 900;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.shard.fly-1 { animation: fly1 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.shard.fly-2 { animation: fly2 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.shard.fly-3 { animation: fly3 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.shard.fly-4 { animation: fly4 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.shard.fly-5 { animation: fly5 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.shard.fly-6 { animation: fly6 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes fly1 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-220px, -110px) scale(0.75) rotate(-42deg); }
+}
+@keyframes fly2 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(190px, -120px) scale(0.75) rotate(38deg); }
+}
+@keyframes fly3 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-240px, 60px) scale(0.7) rotate(-65deg); }
+}
+@keyframes fly4 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(210px, 75px) scale(0.7) rotate(58deg); }
+}
+@keyframes fly5 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-90px, -150px) scale(0.8) rotate(-25deg); }
+}
+@keyframes fly6 {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(105px, -145px) scale(0.8) rotate(28deg); }
+}
+
+.smashed-reveal {
+  animation: revealPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes revealPop {
+  0% { opacity: 0; transform: scale(0.82) translateY(18px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
