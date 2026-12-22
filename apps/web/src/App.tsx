@@ -2,19 +2,33 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Barcode,
+  BellRing,
   Brain,
   Check,
+  Download,
   Dumbbell,
   Flame,
+  Mail,
   Moon,
   Scale,
   ShieldCheck,
   Sparkles,
   Sun,
   Trophy,
+  Users,
   Utensils,
   Zap,
 } from 'lucide-react';
+
+interface WaitlistEntry {
+  id: string;
+  email: string;
+  name: string | null;
+  goal: string | null;
+  createdAt: string;
+}
+
+const LOCAL_WAITLIST_KEY = 'athleos_waitlist_fallback_v1';
 
 const COACH_PERSONAS = [
   {
@@ -72,6 +86,22 @@ const UNIT_GRAMS: Record<string, { label: string; toG: (v: number, srv: number) 
   tbsp: { label: 'Tablespoons (tbsp)', toG: (v) => v * 15 },
   serving: { label: 'Servings', toG: (v, srv) => v * srv },
 };
+
+const KINETIC_ROW_1 = [
+  { tag: 'BARCODE SCANNER', title: 'Live Camera + Photo Decode', desc: 'Instant EAN-13 & UPC-A scanning with package-label fine tuning.', color: '#2563EB' },
+  { tag: 'EXACT UNITS', title: 'g · kg · lb · cups · tbsp', desc: 'Log exact portions and edit logged amounts inline anytime.', color: '#E84C22' },
+  { tag: '5-PHASE WORKOUTS', title: 'Warm-Up to Cool-Down', desc: 'Dynamic prep, main lifts, optional mobility, cardio finisher & stretches.', color: '#059669' },
+  { tag: 'REWARD VAULT', title: 'Earn Your Cheat Meals', desc: 'Hit your weekly workouts to unlock +250 kcal refeeds & +600 kcal passes.', color: '#D97706' },
+  { tag: '100% AI COACH', title: 'Zero Human PT Fees', desc: '24/7 motivation, form cues, and adjustments anywhere on Earth.', color: '#2563EB' },
+];
+
+const KINETIC_ROW_2 = [
+  { tag: '70+ FOODS', title: 'Raw · Grilled · Boiled · Air-Fried', desc: 'Preparation-specific calories so chicken breast is never guessed.', color: '#E84C22' },
+  { tag: 'GCC & HALAL', title: 'Ramadan Mode Native', desc: 'Auto-shifts meals to Suhoor/Iftar and scales training volume safely.', color: '#059669' },
+  { tag: 'A-TO-Z RECIPES', title: 'Macros, Micros & Steps', desc: 'Hidden-calorie guardrails and checkable step-by-step cooking guides.', color: '#D97706' },
+  { tag: 'SUPPLEMENTS', title: 'Creatine & Vitamin Stack', desc: '1-tap daily check-off with timing, dosing, and hydration tracking.', color: '#2563EB' },
+  { tag: 'SAFETY FIRST', title: 'Deterministic Guardrails', desc: 'Injury swaps and red-flag safety checks run before every AI reply.', color: '#E84C22' },
+];
 
 const CHAPTERS = [
   {
@@ -156,6 +186,17 @@ export const App: React.FC = () => {
   const [ptSpend, setPtSpend] = useState(450);
   const [ramadanMode, setRamadanMode] = useState(false);
   const [barsVisible, setBarsVisible] = useState(false);
+  const [telemetryScroll, setTelemetryScroll] = useState(0);
+
+  // Early-Access Waitlist State
+  const [wlEmail, setWlEmail] = useState('');
+  const [wlName, setWlName] = useState('');
+  const [wlGoal, setWlGoal] = useState('Fat Loss & Lean Muscle');
+  const [wlSubmitting, setWlSubmitting] = useState(false);
+  const [wlStatus, setWlStatus] = useState<string | null>(null);
+  const [wlEntries, setWlEntries] = useState<WaitlistEntry[]>([]);
+  const [wlCount, setWlCount] = useState(0);
+  const [showFounderList, setShowFounderList] = useState(false);
 
   const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
   const telemetryRef = useRef<HTMLElement | null>(null);
@@ -164,6 +205,34 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Load current waitlist count & entries from API (or localStorage fallback)
+  const loadWaitlist = async () => {
+    try {
+      const resp = await fetch('/v1/waitlist');
+      if (resp.ok) {
+        const data = await resp.json();
+        setWlCount(Number(data.count) || 0);
+        setWlEntries(Array.isArray(data.entries) ? data.entries : []);
+        return;
+      }
+    } catch {
+      // fall back to localStorage
+    }
+    try {
+      const raw = localStorage.getItem(LOCAL_WAITLIST_KEY);
+      const parsed: WaitlistEntry[] = raw ? JSON.parse(raw) : [];
+      setWlEntries(parsed);
+      setWlCount(parsed.length);
+    } catch {
+      setWlEntries([]);
+      setWlCount(0);
+    }
+  };
+
+  useEffect(() => {
+    loadWaitlist();
+  }, []);
+
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
@@ -171,12 +240,19 @@ export const App: React.FC = () => {
       const docH = document.documentElement.scrollHeight - window.innerHeight;
       setScrollPct(docH > 0 ? Math.min(100, (y / docH) * 100) : 0);
 
-      // Update active scrollytelling chapter based on viewport center
-      const mid = window.innerHeight * 0.45;
+      // Compute telemetry section scroll progress (0 -> 1) for continuous SVG ring fill
+      if (telemetryRef.current) {
+        const r = telemetryRef.current.getBoundingClientRect();
+        const prog = Math.min(1, Math.max(0, (window.innerHeight - r.top) / (window.innerHeight + r.height * 0.4)));
+        setTelemetryScroll(prog);
+      }
+
+      // Active scrollytelling chapter based on viewport center
+      const mid = window.innerHeight * 0.46;
       chapterRefs.current.forEach((el, idx) => {
         if (!el) return;
         const rect = el.getBoundingClientRect();
-        if (rect.top <= mid && rect.bottom >= mid - 120) {
+        if (rect.top <= mid && rect.bottom >= mid - 130) {
           setActiveChapter(idx);
         }
       });
@@ -198,20 +274,30 @@ export const App: React.FC = () => {
           }
         });
       },
-      { threshold: 0.15 },
+      { threshold: 0.12 },
     );
-    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+    document.querySelectorAll('.reveal, .reveal-left, .reveal-right').forEach((el) => io.observe(el));
     if (telemetryRef.current) io.observe(telemetryRef.current);
     return () => io.disconnect();
   }, []);
 
-  // Scroll-linked 3D fan physics (smoothly unfolds from 0px -> 420px scroll)
-  const fanProgress = Math.min(1, Math.max(0, scrollY / 420));
-  const leftX = -215 - fanProgress * 95;
-  const rightX = 215 + fanProgress * 95;
-  const sideRotate = 9 + fanProgress * 8;
-  const centerScale = 1 + fanProgress * 0.06;
-  const badgeShift = fanProgress * 36;
+  // Scroll-linked 3D hero physics (richer spread, tilt, lift & headline parallax)
+  const fanProgress = Math.min(1, Math.max(0, scrollY / 460));
+  const heroTextLift = Math.min(48, scrollY * 0.12);
+  const heroTextOpacity = Math.max(0.25, 1 - scrollY / 760);
+  const leftX = -205 - fanProgress * 135;
+  const rightX = 205 + fanProgress * 135;
+  const sideRotate = 8 + fanProgress * 11;
+  const centerScale = 1 + fanProgress * 0.09;
+  const badgeShift = fanProgress * 58;
+
+  // Scroll-linked kinetic rail offsets (opposite horizontal glide driven by scrollY)
+  const railShift1 = -((scrollY * 0.24) % 420);
+  const railShift2 = -280 + ((scrollY * 0.22) % 420);
+
+  // Scroll-driven readiness ring stroke
+  const ringCircumference = 2 * Math.PI * 52;
+  const ringOffset = ringCircumference * (1 - Math.min(0.91, Math.max(0.15, telemetryScroll * 0.96)));
 
   const activePersona = COACH_PERSONAS.find((p) => p.id === personaId) ?? COACH_PERSONAS[0];
   const activeFood = DEMO_FOODS.find((f) => f.id === foodId) ?? DEMO_FOODS[0];
@@ -232,7 +318,84 @@ export const App: React.FC = () => {
   const annualSavings = Math.max(0, ptSpend * 12 - 119);
   const currentChap = CHAPTERS[activeChapter];
 
-  const appLaunchUrl = 'http://localhost:5173';
+  const handleJoinWaitlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = wlEmail.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes('@')) {
+      setWlStatus('Please enter a valid email address.');
+      return;
+    }
+    setWlSubmitting(true);
+    setWlStatus(null);
+    try {
+      const resp = await fetch('/v1/waitlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleaned,
+          name: wlName.trim() || undefined,
+          goal: wlGoal,
+          source: 'landing_page',
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        setWlStatus(
+          data.alreadyJoined
+            ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
+            : "You're in! We'll notify you first when AthleOS launches.",
+        );
+        setWlEmail('');
+        setWlName('');
+        await loadWaitlist();
+        return;
+      }
+    } catch {
+      // fallback to localStorage if API unreachable
+    } finally {
+      setWlSubmitting(false);
+    }
+
+    // Local fallback persistence
+    const existing = wlEntries.find((x) => x.email.toLowerCase() === cleaned);
+    if (existing) {
+      setWlStatus("You're already on the early-access list — we'll notify you at launch!");
+    } else {
+      const entry: WaitlistEntry = {
+        id: `wl-${Date.now()}`,
+        email: cleaned,
+        name: wlName.trim() || null,
+        goal: wlGoal,
+        createdAt: new Date().toISOString(),
+      };
+      const updated = [entry, ...wlEntries];
+      setWlEntries(updated);
+      setWlCount(updated.length);
+      try {
+        localStorage.setItem(LOCAL_WAITLIST_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore quota errors
+      }
+      setWlStatus("You're in! We'll notify you first when AthleOS launches.");
+      setWlEmail('');
+      setWlName('');
+    }
+  };
+
+  const handleExportCsv = () => {
+    const rows = [
+      ['Email', 'Name', 'Goal', 'Signed Up At'],
+      ...wlEntries.map((e) => [e.email, e.name || '', e.goal || '', e.createdAt]),
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `athleos-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div>
@@ -250,8 +413,9 @@ export const App: React.FC = () => {
             <a href="#telemetry">Telemetry</a>
             <a href="#story">How It Works</a>
             <a href="#playground">Try Live</a>
-            <a href="#ramadan">GCC &amp; Ramadan</a>
-            <a href="#pricing">Pricing</a>
+            <a href="#ramadan">Ramadan</a>
+            <a href="#pricing">Est. Pricing</a>
+            <a href="#waitlist">Waitlist</a>
           </div>
           <div className="nav-actions">
             <button
@@ -263,8 +427,8 @@ export const App: React.FC = () => {
             >
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-accent btn-sm">
-              Open App <ArrowRight size={14} />
+            <a href="#waitlist" className="btn btn-accent btn-sm">
+              Join Waitlist <BellRing size={13} />
             </a>
           </div>
         </nav>
@@ -272,59 +436,66 @@ export const App: React.FC = () => {
 
       {/* HERO SECTION — HYBRID A (Crisp Editorial) + B (3-Phone 3D Scroll Fan) */}
       <section id="top" className="hero container">
-        <div className="proof-pill">
-          <span className="proof-dot" />
-          <span>100% AI Coaching · $0 Human Trainer Fees · Built for GCC &amp; Global</span>
-        </div>
-        <h1>
-          Fire Your <span className="accent-word">$500/mo</span> Trainer.
-          <br />
-          Meet Your <span className="cobalt-word">24/7 AI</span> Coach.
-        </h1>
-        <p className="hero-sub">
-          AthleOS unites a 24/7 named AI coach, MyFitnessPal-speed exact gram &amp; barcode nutrition, complete
-          5-phase A-to-Z workouts, and earned cheat-meal rewards — all in your pocket.
-        </p>
-        <div className="hero-ctas">
-          <a href="#playground" className="btn btn-accent">
-            Try Live Interactive Demo <Sparkles size={16} />
-          </a>
-          <a href="#story" className="btn btn-ghost">
-            Scroll the Experience <ArrowRight size={16} />
-          </a>
+        <div
+          style={{
+            transform: `translateY(-${heroTextLift}px)`,
+            opacity: heroTextOpacity,
+            transition: 'transform 0.1s ease-out',
+          }}
+        >
+          <div className="proof-pill">
+            <span className="proof-dot" />
+            <span>100% AI Coaching · $0 Human Trainer Fees · Launching Soon</span>
+          </div>
+          <h1>
+            Fire Your <span className="accent-word">$500/mo</span> Trainer.
+            <br />
+            Meet Your <span className="cobalt-word">24/7 AI</span> Coach.
+          </h1>
+          <p className="hero-sub">
+            AthleOS unites a 24/7 named AI coach, MyFitnessPal-speed exact gram &amp; barcode nutrition, complete
+            5-phase A-to-Z workouts, and earned cheat-meal rewards — all in your pocket.
+          </p>
+          <div className="hero-ctas">
+            <a href="#waitlist" className="btn btn-accent">
+              Get Notified at Launch <BellRing size={16} />
+            </a>
+            <a href="#playground" className="btn btn-ghost">
+              Try Interactive Sandbox <Sparkles size={16} />
+            </a>
+          </div>
         </div>
 
         {/* Scroll-Reactive 3-Phone 3D Telemetry Fan */}
         <div className="fan-stage">
-          {/* Floating Parallax Pills */}
           <div
             className="float-badge"
-            style={{ top: 24, left: 20, transform: `translateY(${-badgeShift}px)` }}
+            style={{ top: 20, left: 16, transform: `translate(${-badgeShift * 0.4}px, ${-badgeShift}px)` }}
           >
             <Barcode size={16} color="#2563EB" />
             <span>Live Camera Barcode Scanner</span>
           </div>
           <div
             className="float-badge"
-            style={{ top: 34, right: 20, transform: `translateY(${badgeShift * 0.7}px)` }}
+            style={{ top: 28, right: 16, transform: `translate(${badgeShift * 0.4}px, ${badgeShift * 0.7}px)` }}
           >
             <Flame size={16} color="#E84C22" />
             <span>+250 kcal Refeed Earned</span>
           </div>
           <div
             className="float-badge"
-            style={{ bottom: 26, left: 48, transform: `translateY(${badgeShift * 0.6}px)` }}
+            style={{ bottom: 20, left: 42, transform: `translate(${-badgeShift * 0.3}px, ${badgeShift * 0.5}px)` }}
           >
             <Scale size={16} color="#059669" />
             <span>Exact: 1.5 cups · 360g</span>
           </div>
 
-          {/* Left Phone — Option A Crisp Light Food & Barcode Card */}
+          {/* Left Phone */}
           <div
             className="fan-phone light-card"
             style={{
               zIndex: 2,
-              transform: `translateX(${leftX}px) translateY(${18 + fanProgress * 10}px) rotateZ(-${sideRotate}deg) rotateY(14deg)`,
+              transform: `translateX(${leftX}px) translateY(${18 + fanProgress * 14}px) rotateZ(-${sideRotate}deg) rotateY(16deg)`,
             }}
           >
             <div className="phone-notch" />
@@ -371,12 +542,12 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Center Phone — Option B Obsidian Precision Telemetry */}
+          {/* Center Phone */}
           <div
             className="fan-phone obsidian-card"
             style={{
               zIndex: 5,
-              transform: `scale(${centerScale}) translateY(${-fanProgress * 18}px)`,
+              transform: `scale(${centerScale}) translateY(${-fanProgress * 26}px)`,
             }}
           >
             <div className="phone-notch" style={{ background: 'rgba(148,163,184,0.28)' }} />
@@ -444,12 +615,12 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Phone — Reward Vault & Muscle Activation */}
+          {/* Right Phone */}
           <div
             className="fan-phone slate-card"
             style={{
               zIndex: 2,
-              transform: `translateX(${rightX}px) translateY(${18 + fanProgress * 10}px) rotateZ(${sideRotate}deg) rotateY(-14deg)`,
+              transform: `translateX(${rightX}px) translateY(${18 + fanProgress * 14}px) rotateZ(${sideRotate}deg) rotateY(-16deg)`,
             }}
           >
             <div className="phone-notch" style={{ background: 'rgba(148,163,184,0.28)' }} />
@@ -500,68 +671,103 @@ export const App: React.FC = () => {
         </div>
       </section>
 
-      {/* KINETIC MARQUEE RIBBON */}
-      <div className="marquee-band">
-        <div className="marquee-track">
-          {[...Array(2)].map((_, idx) => (
-            <React.Fragment key={idx}>
-              {[
-                '100% AI · Zero Human Trainer Fees',
-                '70+ Preparation-Specific Foods',
-                'Cross-Browser Live Barcode Scanner',
-                '5-Phase A-to-Z Workouts',
-                'Exact g / kg / lb / cups / tbsp Logging',
-                'GCC Halal & Ramadan Mode Native',
-                'Earn-It Cheat Meal & Refeed Vault',
-                'Evidence-Based Supplements Stack',
-              ].map((item) => (
-                <span key={`${idx}-${item}`} className="marquee-item">
-                  <span className="marquee-dot" />
-                  {item}
-                </span>
-              ))}
-            </React.Fragment>
+      {/* SCROLL-VELOCITY KINETIC FEATURE RAIL (Moves left & right directly as you scroll!) */}
+      <section className="kinetic-rail-section">
+        <div className="kinetic-track" style={{ transform: `translateX(${railShift1}px)`, marginBottom: 16 }}>
+          {[...KINETIC_ROW_1, ...KINETIC_ROW_1].map((c, idx) => (
+            <div key={`r1-${idx}`} className="kinetic-card">
+              <div style={{ fontSize: 10, fontWeight: 900, color: c.color, letterSpacing: '0.1em' }}>{c.tag}</div>
+              <div style={{ fontSize: 16, fontWeight: 900, margin: '6px 0 4px' }}>{c.title}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>{c.desc}</div>
+            </div>
           ))}
         </div>
-      </div>
+        <div className="kinetic-track" style={{ transform: `translateX(${railShift2}px)` }}>
+          {[...KINETIC_ROW_2, ...KINETIC_ROW_2].map((c, idx) => (
+            <div key={`r2-${idx}`} className="kinetic-card">
+              <div style={{ fontSize: 10, fontWeight: 900, color: c.color, letterSpacing: '0.1em' }}>{c.tag}</div>
+              <div style={{ fontSize: 16, fontWeight: 900, margin: '6px 0 4px' }}>{c.title}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>{c.desc}</div>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      {/* OBSIDIAN TELEMETRY BAND (Option B Signature + Animated Muscle Bars) */}
+      {/* OBSIDIAN TELEMETRY BAND (Scroll-Driven Ring + Animated Muscle Bars) */}
       <section id="telemetry" ref={telemetryRef} className="obsidian-section">
         <div className="container">
-          <div className="reveal">
-            <div className="section-eyebrow" style={{ color: '#60A5FA' }}>
-              Deterministic Sports Science × 24/7 AI
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+            <div className="reveal-left" style={{ maxWidth: 640 }}>
+              <div className="section-eyebrow" style={{ color: '#60A5FA' }}>
+                Deterministic Sports Science × 24/7 AI
+              </div>
+              <h2 className="section-title">Precision That Beats Guesswork.</h2>
+              <p className="section-sub">
+                Every calorie, gram, progressive overload jump, and readiness score is computed by deterministic sports
+                science engines — while your AI coach delivers 24/7 human-like motivation.
+              </p>
             </div>
-            <h2 className="section-title">Precision That Beats Guesswork.</h2>
-            <p className="section-sub">
-              Every calorie, gram, progressive overload jump, and readiness score is computed by deterministic sports
-              science engines — while your AI coach delivers 24/7 human-like motivation.
-            </p>
+
+            {/* Scroll-Driven Animated SVG Readiness Ring */}
+            <div
+              className="reveal-right"
+              style={{
+                background: 'var(--obsidian-card)',
+                border: '1px solid var(--obsidian-border)',
+                borderRadius: 24,
+                padding: '20px 26px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 18,
+              }}
+            >
+              <svg width="124" height="124" viewBox="0 0 124 124">
+                <circle cx="62" cy="62" r="52" fill="none" stroke="#24324E" strokeWidth="10" />
+                <circle
+                  cx="62"
+                  cy="62"
+                  r="52"
+                  fill="none"
+                  stroke="#2563EB"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 62 62)"
+                  style={{ transition: 'stroke-dashoffset 0.12s ease-out' }}
+                />
+                <text x="62" y="58" textAnchor="middle" fill="#FFFFFF" fontSize="24" fontWeight="900">
+                  {Math.round(Math.min(91, Math.max(18, telemetryScroll * 96)))}
+                </text>
+                <text x="62" y="75" textAnchor="middle" fill="#93C5FD" fontSize="9.5" fontWeight="800">
+                  READINESS
+                </text>
+              </svg>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#34D399' }}>SCROLL-LINKED TELEMETRY</div>
+                <div style={{ fontSize: 18, fontWeight: 900, marginTop: 4 }}>Live Readiness Engine</div>
+                <div style={{ fontSize: 12.5, color: '#94A3B8', marginTop: 4, maxWidth: 190 }}>
+                  Auto-scales sets &amp; volume from sleep, HRV &amp; soreness.
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="stats-grid reveal">
-            <div className="stat-card">
-              <div className="stat-value tabular" style={{ color: '#60A5FA' }}>
-                24/7
-              </div>
+          <div className="stats-grid">
+            <div className="stat-card reveal delay-1">
+              <div className="stat-value tabular" style={{ color: '#60A5FA' }}>24/7</div>
               <div className="stat-label">Always-on AI Coach in your pocket</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-value tabular" style={{ color: '#E84C22' }}>
-                $0
-              </div>
+            <div className="stat-card reveal delay-2">
+              <div className="stat-value tabular" style={{ color: '#E84C22' }}>$0</div>
               <div className="stat-label">Human personal trainer fees required</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-value tabular" style={{ color: '#10B981' }}>
-                70+
-              </div>
+            <div className="stat-card reveal delay-3">
+              <div className="stat-value tabular" style={{ color: '#10B981' }}>70+</div>
               <div className="stat-label">Verified raw/cooked food variants + global barcodes</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-value tabular" style={{ color: '#F59E0B' }}>
-                5-Phase
-              </div>
+            <div className="stat-card reveal delay-4">
+              <div className="stat-value tabular" style={{ color: '#F59E0B' }}>5-Phase</div>
               <div className="stat-label">Warm-Up · Lifts · Mobility · Cardio · Cool-Down</div>
             </div>
           </div>
@@ -620,7 +826,7 @@ export const App: React.FC = () => {
         </div>
       </section>
 
-      {/* STICKY SCROLLYTELLING SECTION — SCROLLING MORPHS THE LIVE PREVIEW */}
+      {/* STICKY SCROLLYTELLING SECTION */}
       <section id="story" className="story-section container">
         <div className="reveal">
           <div className="section-eyebrow">Scroll-Driven Walkthrough</div>
@@ -639,7 +845,7 @@ export const App: React.FC = () => {
                 ref={(el) => {
                   chapterRefs.current[idx] = el;
                 }}
-                className={`chapter-card ${activeChapter === idx ? 'active' : ''}`}
+                className={`chapter-card reveal-left ${activeChapter === idx ? 'active' : ''}`}
                 onClick={() => setActiveChapter(idx)}
               >
                 <div className="chapter-num" style={{ color: chap.color }}>
@@ -651,7 +857,14 @@ export const App: React.FC = () => {
             ))}
           </div>
 
-          <div className="sticky-preview">
+          <div
+            className="sticky-preview"
+            style={{
+              borderColor: currentChap.color,
+              transform: `perspective(1200px) rotateY(${activeChapter % 2 === 0 ? '-2deg' : '2deg'})`,
+              transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease',
+            }}
+          >
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
                 <span
@@ -700,8 +913,8 @@ export const App: React.FC = () => {
               <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 700 }}>
                 Approval-gated AI · Safety guardrails always active
               </span>
-              <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-accent btn-sm">
-                Try This Live →
+              <a href="#waitlist" className="btn btn-accent btn-sm">
+                Get Early Access →
               </a>
             </div>
           </div>
@@ -717,8 +930,8 @@ export const App: React.FC = () => {
             </div>
             <h2 className="section-title">Test-Drive AthleOS Right Here.</h2>
             <p className="section-sub">
-              Don't just read static claims — switch your AI coach's personality, calculate exact food macros in any
-              unit, or compute how much you save by firing expensive monthly trainers.
+              Switch your AI coach's personality, calculate exact food macros in any unit, or compute how much you save
+              by replacing expensive monthly trainers.
             </p>
           </div>
 
@@ -934,7 +1147,7 @@ export const App: React.FC = () => {
                   }}
                 >
                   <div style={{ fontSize: 12, fontWeight: 900, color: '#34D399', letterSpacing: '0.1em' }}>
-                    YOU SAVE EVERY YEAR
+                    ESTIMATED ANNUAL SAVINGS
                   </div>
                   <div className="tabular" style={{ fontSize: 52, fontWeight: 900, margin: '8px 0', color: '#FFFFFF' }}>
                     ${annualSavings.toLocaleString()}
@@ -950,7 +1163,7 @@ export const App: React.FC = () => {
       </section>
 
       {/* GCC / UAE-FIRST + INTERACTIVE RAMADAN MODE */}
-      <section id="ramadan" className="container" style={{ padding: '92px 24px' }}>
+      <section id="ramadan" className="container" style={{ padding: '88px 24px 64px' }}>
         <div
           className="reveal"
           style={{
@@ -1026,16 +1239,26 @@ export const App: React.FC = () => {
         </div>
       </section>
 
-      {/* PRICING & FINAL CTA */}
-      <section id="pricing" className="container" style={{ paddingBottom: 96 }}>
-        <div className="reveal" style={{ textAlign: 'center', maxWidth: 640, margin: '0 auto' }}>
-          <div className="section-eyebrow">Simple Pricing</div>
-          <h2 className="section-title">World-Class Coaching For Less Than One Coffee A Week.</h2>
+      {/* ESTIMATED PRICING VS HUMAN PT (Clearly labeled illustrative/not final) */}
+      <section id="pricing" className="container" style={{ padding: '24px 24px 72px' }}>
+        <div className="reveal" style={{ textAlign: 'center', maxWidth: 680, margin: '0 auto' }}>
+          <div className="section-eyebrow">Estimated Launch Pricing · Not Final</div>
+          <h2 className="section-title">A Fraction of a Human Personal Trainer.</h2>
+          <p className="section-sub" style={{ margin: '0 auto' }}>
+            Typical personal trainers charge <strong>$400–$600/month</strong> for a few hours a week. Below is our{' '}
+            <strong>illustrative target pricing</strong> (subject to change before launch) so you can see how affordable
+            24/7 AI coaching will be.
+          </p>
         </div>
 
         <div className="pricing-grid reveal">
           <div className="price-card">
-            <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--text-muted)' }}>ATHLEOS FREE</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, fontWeight: 900, color: 'var(--text-muted)' }}>ATHLEOS FREE TIER</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', background: 'var(--bg-subtle)', padding: '3px 9px', borderRadius: 99 }}>
+                Estimated · Not Final
+              </span>
+            </div>
             <div className="tabular" style={{ fontSize: 44, fontWeight: 900 }}>
               $0 <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>/ forever</span>
             </div>
@@ -1052,20 +1275,23 @@ export const App: React.FC = () => {
                 </div>
               ))}
             </div>
-            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-dark" style={{ marginTop: 'auto' }}>
-              Start Free Now
+            <a href="#waitlist" className="btn btn-dark" style={{ marginTop: 'auto' }}>
+              Join Early-Access Waitlist
             </a>
           </div>
 
           <div className="price-card featured">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, fontWeight: 900, color: '#60A5FA' }}>ATHLEOS PRO · 24/7 AI COACH</span>
-              <span style={{ background: '#E84C22', color: '#FFF', fontSize: 11, fontWeight: 900, padding: '4px 10px', borderRadius: 99 }}>
-                MOST POPULAR
+              <span style={{ background: '#E84C22', color: '#FFF', fontSize: 10.5, fontWeight: 900, padding: '4px 10px', borderRadius: 99 }}>
+                ESTIMATED · NOT FINAL
               </span>
             </div>
             <div className="tabular" style={{ fontSize: 44, fontWeight: 900 }}>
-              $9.99 <span style={{ fontSize: 15, color: '#94A3B8' }}>/ month</span>
+              ~$9.99 <span style={{ fontSize: 15, color: '#94A3B8' }}>/ mo (vs. $450+ PT)</span>
+            </div>
+            <div style={{ fontSize: 12, color: '#93C5FD', fontWeight: 700, marginTop: -10 }}>
+              Illustrative launch estimate — final pricing will be announced when the app publishes.
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, fontWeight: 600, color: '#E2E8F0' }}>
               {[
@@ -1080,10 +1306,179 @@ export const App: React.FC = () => {
                 </div>
               ))}
             </div>
-            <a href={appLaunchUrl} target="_blank" rel="noreferrer" className="btn btn-cobalt" style={{ marginTop: 'auto' }}>
-              Launch Interactive App <ArrowRight size={16} />
+            <a href="#waitlist" className="btn btn-cobalt" style={{ marginTop: 'auto' }}>
+              Lock In Early-Access Notification <ArrowRight size={16} />
             </a>
           </div>
+        </div>
+      </section>
+
+      {/* EARLY-ACCESS WAITLIST & EMAIL COLLECTOR */}
+      <section id="waitlist" className="container" style={{ paddingBottom: 96 }}>
+        <div className="waitlist-card reveal">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+            <div style={{ maxWidth: 640 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(37,99,235,0.2)', color: '#93C5FD', padding: '5px 12px', borderRadius: 99, fontSize: 11.5, fontWeight: 900, marginBottom: 12 }}>
+                <Mail size={13} /> LAUNCH NOTIFICATION LIST
+              </div>
+              <h2 className="section-title" style={{ color: '#FFFFFF', marginBottom: 10 }}>
+                Be First When AthleOS Launches.
+              </h2>
+              <p style={{ fontSize: 15.5, color: '#CBD5E1', lineHeight: 1.55 }}>
+                Drop your email below to get notified the exact moment AthleOS goes live on iOS, Android, and Web —
+                plus early-access perks for founding athletes.
+              </p>
+            </div>
+
+            {/* Live Waitlist Counter Badge */}
+            <div
+              style={{
+                background: '#161F33',
+                border: '1px solid #334155',
+                borderRadius: 18,
+                padding: '14px 20px',
+                textAlign: 'center',
+                minWidth: 170,
+              }}
+            >
+              <div className="tabular" style={{ fontSize: 34, fontWeight: 900, color: '#FFFFFF' }}>
+                {wlCount}
+              </div>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#93C5FD', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                <Users size={13} /> Waitlist Signups
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handleJoinWaitlist} className="waitlist-form">
+            <input
+              className="waitlist-input"
+              type="email"
+              required
+              placeholder="Enter your email address *"
+              value={wlEmail}
+              onChange={(e) => setWlEmail(e.target.value)}
+              aria-label="Email address"
+            />
+            <input
+              className="waitlist-input"
+              type="text"
+              placeholder="First name (optional)"
+              value={wlName}
+              onChange={(e) => setWlName(e.target.value)}
+              aria-label="First name"
+            />
+            <select
+              className="waitlist-input"
+              value={wlGoal}
+              onChange={(e) => setWlGoal(e.target.value)}
+              aria-label="Primary goal"
+            >
+              <option value="Fat Loss & Lean Muscle">Fat Loss &amp; Lean Muscle</option>
+              <option value="Bodybuilding / Hypertrophy">Bodybuilding / Hypertrophy</option>
+              <option value="Powerlifting / Powerbuilding">Powerlifting / Powerbuilding</option>
+              <option value="Nutrition & Lifestyle">Nutrition &amp; Lifestyle</option>
+            </select>
+            <button type="submit" className="btn btn-accent" disabled={wlSubmitting}>
+              <BellRing size={15} /> {wlSubmitting ? 'Saving...' : 'Notify Me'}
+            </button>
+          </form>
+
+          {wlStatus && (
+            <div
+              style={{
+                marginTop: 14,
+                background: 'rgba(16,185,129,0.16)',
+                border: '1px solid rgba(16,185,129,0.4)',
+                color: '#A7F3D0',
+                borderRadius: 12,
+                padding: '10px 14px',
+                fontSize: 13.5,
+                fontWeight: 700,
+              }}
+            >
+              {wlStatus}
+            </div>
+          )}
+
+          {/* Founder Waitlist Viewer & CSV Export */}
+          <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid #26324A', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
+              Zero spam. One email when AthleOS launches.
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#1E293B', color: '#E2E8F0', border: '1px solid #334155' }}
+                onClick={() => {
+                  setShowFounderList((v) => !v);
+                  loadWaitlist();
+                }}
+              >
+                <Users size={13} /> {showFounderList ? 'Hide' : 'Founder View'} ({wlCount})
+              </button>
+              {wlCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-cobalt"
+                  onClick={handleExportCsv}
+                >
+                  <Download size={13} /> Export CSV
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showFounderList && (
+            <div
+              style={{
+                marginTop: 16,
+                background: '#0B1120',
+                border: '1px solid #26324A',
+                borderRadius: 16,
+                padding: 16,
+                maxHeight: 260,
+                overflowY: 'auto',
+              }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 900, color: '#60A5FA', marginBottom: 10 }}>
+                COLLECTED WAITLIST EMAILS ({wlCount} TOTAL)
+              </div>
+              {wlEntries.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#94A3B8' }}>
+                  No emails yet — submit the form above to test collecting your first signup!
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {wlEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        background: '#161F33',
+                        borderRadius: 10,
+                        padding: '9px 12px',
+                        fontSize: 13,
+                      }}
+                    >
+                      <div>
+                        <strong style={{ color: '#FFFFFF' }}>{entry.email}</strong>
+                        {entry.name && <span style={{ color: '#94A3B8', marginLeft: 8 }}>({entry.name})</span>}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#93C5FD', fontWeight: 700 }}>
+                        {entry.goal || 'General'} · {new Date(entry.createdAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

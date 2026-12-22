@@ -1409,5 +1409,55 @@ export function buildServer(options: { dbPath?: string } = {}) {
     return { config: updated };
   });
 
+  // =========================
+  // 8. PUBLIC LAUNCH WAITLIST
+  // =========================
+  interface WaitlistEntry {
+    id: string;
+    email: string;
+    name: string | null;
+    goal: string | null;
+    source: string;
+    createdAt: string;
+  }
+
+  app.get('/v1/waitlist', async () => {
+    const entries = store
+      .list<WaitlistEntry>('waitlist')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { count: entries.length, entries };
+  });
+
+  app.post('/v1/waitlist', async (req, reply) => {
+    const body = z
+      .object({
+        email: z.string().trim().email(),
+        name: z.string().trim().max(80).optional(),
+        goal: z.string().trim().max(80).optional(),
+        source: z.string().trim().max(60).optional(),
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.status(400).send({ error: 'Please enter a valid email address.' });
+
+    const normalized = body.data.email.toLowerCase();
+    const existing = store.list<WaitlistEntry>('waitlist').find((e) => e.email.toLowerCase() === normalized);
+    if (existing) {
+      const total = store.list<WaitlistEntry>('waitlist').length;
+      return { ok: true, alreadyJoined: true, count: total, entry: existing };
+    }
+
+    const entry: WaitlistEntry = {
+      id: `wl-${crypto.randomUUID()}`,
+      email: normalized,
+      name: body.data.name || null,
+      goal: body.data.goal || null,
+      source: body.data.source || 'landing_page',
+      createdAt: new Date().toISOString(),
+    };
+    store.upsert('waitlist', entry);
+    const total = store.list<WaitlistEntry>('waitlist').length;
+    return reply.status(201).send({ ok: true, alreadyJoined: false, count: total, entry });
+  });
+
   return { app, store };
 }
