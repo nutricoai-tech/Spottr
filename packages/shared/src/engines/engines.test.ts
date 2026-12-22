@@ -16,6 +16,7 @@ import {
   findBiomechanicalSubstitute,
   generateSevenDayMealPlan,
   generateTrainingProgram,
+  normalizeOpenFoodFactsProduct,
   parseNaturalFoodInput,
   rirToRpe,
   rpeToRir,
@@ -296,5 +297,29 @@ describe('Readiness & Pre-LLM Safety Guardrail Engines', () => {
     expect(parseNaturalFoodInput('1.5 cups basmati rice')).toEqual({ quantity: 1.5, unit: 'cup', foodQuery: 'basmati rice' });
     expect(parseNaturalFoodInput('0.5 lb chicken shawarma')).toEqual({ quantity: 0.5, unit: 'lb', foodQuery: 'chicken shawarma' });
     expect(parseNaturalFoodInput('1/2 kg beef kabsa')).toEqual({ quantity: 0.5, unit: 'kg', foodQuery: 'beef kabsa' });
+  });
+
+  it('normalizes Open Food Facts barcode labels with exact serving sizes and decimal precision', () => {
+    const product = normalizeOpenFoodFactsProduct('5060292302201', {
+      status: 1,
+      product: {
+        product_name_en: 'Grenade Carb Killa Bar',
+        brands: 'Grenade',
+        serving_size: '1 bar (60 g)',
+        nutriments: {
+          'energy-kcal_100g': 386.7,
+          proteins_100g: 33.3,
+          carbohydrates_100g: 33.3,
+          fat_100g: 13.3,
+          fiber_100g: 6.7,
+          salt_100g: 0.65,
+        },
+      },
+    });
+    expect(product).not.toBeNull();
+    expect(product?.servingSizeG).toBe(60);
+    expect(product?.kcalPer100g).toBe(386.7);
+    expect(product?.proteinPer100g).toBe(33.3);
+    expect(product?.sodiumMgPer100g).toBe(Math.round(0.65 * 393.4));
   });
 });

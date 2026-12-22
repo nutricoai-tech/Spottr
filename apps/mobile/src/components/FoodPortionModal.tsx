@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Flame, Scale, Utensils, X } from 'lucide-react';
+import { CheckCircle2, Flame, Pencil, Scale, Utensils, X } from 'lucide-react';
 import {
   FOOD_UNIT_OPTIONS,
   convertFoodQuantityToGrams,
@@ -40,6 +40,8 @@ interface Props {
     prepLabel: string | null;
     extraFatG: number;
     source: 'search' | 'barcode';
+    labelOverridden?: boolean;
+    exactStats?: { kcal: number; proteinG: number; carbsG: number; fatG: number };
   }) => Promise<void> | void;
 }
 
@@ -56,6 +58,21 @@ export const FoodPortionModal: React.FC<Props> = ({
   const [quantityText, setQuantityText] = useState<string>('1');
   const [unit, setUnit] = useState<FoodUnit>('serving');
   const [prepId, setPrepId] = useState<PrepOption['id']>('default');
+  const [editingLabel, setEditingLabel] = useState(false);
+  const [labelKcal, setLabelKcal] = useState(String(food.kcalPer100g));
+  const [labelProtein, setLabelProtein] = useState(String(food.proteinPer100g));
+  const [labelCarbs, setLabelCarbs] = useState(String(food.carbsPer100g));
+  const [labelFat, setLabelFat] = useState(String(food.fatPer100g));
+
+  const effectiveKcal100 = Number.isFinite(Number(labelKcal)) && Number(labelKcal) >= 0 ? Number(labelKcal) : food.kcalPer100g;
+  const effectivePro100 = Number.isFinite(Number(labelProtein)) && Number(labelProtein) >= 0 ? Number(labelProtein) : food.proteinPer100g;
+  const effectiveCarbs100 = Number.isFinite(Number(labelCarbs)) && Number(labelCarbs) >= 0 ? Number(labelCarbs) : food.carbsPer100g;
+  const effectiveFat100 = Number.isFinite(Number(labelFat)) && Number(labelFat) >= 0 ? Number(labelFat) : food.fatPer100g;
+  const labelOverridden =
+    effectiveKcal100 !== food.kcalPer100g ||
+    effectivePro100 !== food.proteinPer100g ||
+    effectiveCarbs100 !== food.carbsPer100g ||
+    effectiveFat100 !== food.fatPer100g;
 
   const qty = Math.max(0.1, Number(quantityText) || 0);
   const prep = PREP_OPTIONS.find((p) => p.id === prepId) ?? PREP_OPTIONS[0];
@@ -65,14 +82,14 @@ export const FoodPortionModal: React.FC<Props> = ({
     const factor = grams / 100;
     const extraFatG = Number((prep.extraFatGPer100g * factor).toFixed(1));
     const extraKcal = Math.round(extraFatG * 9);
-    const kcal = Math.round(food.kcalPer100g * factor * prep.kcalMultiplier) + extraKcal;
-    const proteinG = Number((food.proteinPer100g * factor).toFixed(1));
-    const carbsG = Number((food.carbsPer100g * factor).toFixed(1));
-    const fatG = Number((food.fatPer100g * factor + extraFatG).toFixed(1));
+    const kcal = Math.round(effectiveKcal100 * factor * prep.kcalMultiplier) + extraKcal;
+    const proteinG = Number((effectivePro100 * factor).toFixed(1));
+    const carbsG = Number((effectiveCarbs100 * factor).toFixed(1));
+    const fatG = Number((effectiveFat100 * factor + extraFatG).toFixed(1));
     const fiberG = food.fiberPer100g === null ? null : Number((food.fiberPer100g * factor).toFixed(1));
     const sodiumMg = food.sodiumMgPer100g === null ? null : Math.round(food.sodiumMgPer100g * factor);
     return { grams, kcal, proteinG, carbsG, fatG, fiberG, sodiumMg, extraFatG };
-  }, [food, qty, unit, prep]);
+  }, [food, qty, unit, prep, effectiveKcal100, effectivePro100, effectiveCarbs100, effectiveFat100]);
 
   const kcalPct = Math.min(100, Math.round((stats.kcal / Math.max(1, dailyTargets.kcal)) * 100));
   const proPct = Math.min(100, Math.round((stats.proteinG / Math.max(1, dailyTargets.proteinG)) * 100));
@@ -98,6 +115,13 @@ export const FoodPortionModal: React.FC<Props> = ({
       prepLabel: prep.id === 'default' ? null : prep.label,
       extraFatG: stats.extraFatG,
       source,
+      labelOverridden,
+      exactStats: {
+        kcal: stats.kcal,
+        proteinG: stats.proteinG,
+        carbsG: stats.carbsG,
+        fatG: stats.fatG,
+      },
     });
   };
 
@@ -227,6 +251,59 @@ export const FoodPortionModal: React.FC<Props> = ({
             <span>Fiber: <strong>{stats.fiberG === null ? '—' : `${stats.fiberG}g`}</strong></span>
             <span>Sodium: <strong>{stats.sodiumMg === null ? '—' : `${stats.sodiumMg} mg`}</strong></span>
           </div>
+
+          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+              Per 100g: {effectiveKcal100} kcal · {effectivePro100}P / {effectiveCarbs100}C / {effectiveFat100}F
+            </span>
+            <button
+              type="button"
+              onClick={() => setEditingLabel((v) => !v)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--blue)',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <Pencil size={11} /> {editingLabel ? 'Done' : 'Match Package Label'}
+            </button>
+          </div>
+
+          {editingLabel && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: 6,
+                marginTop: 8,
+                paddingTop: 8,
+                borderTop: '1px solid var(--border-subtle)',
+              }}
+            >
+              <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                kcal/100g
+                <input className="input" type="number" step="any" value={labelKcal} onChange={(e) => setLabelKcal(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, marginTop: 3 }} />
+              </label>
+              <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                Pro/100g
+                <input className="input" type="number" step="any" value={labelProtein} onChange={(e) => setLabelProtein(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, marginTop: 3 }} />
+              </label>
+              <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                Carb/100g
+                <input className="input" type="number" step="any" value={labelCarbs} onChange={(e) => setLabelCarbs(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, marginTop: 3 }} />
+              </label>
+              <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                Fat/100g
+                <input className="input" type="number" step="any" value={labelFat} onChange={(e) => setLabelFat(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, marginTop: 3 }} />
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Meal Slot Picker */}

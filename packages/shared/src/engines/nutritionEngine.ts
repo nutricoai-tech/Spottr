@@ -139,6 +139,115 @@ export function parseNaturalFoodInput(text: string): {
   };
 }
 
+/**
+ * High-accuracy normalizer for Open Food Facts v2 product payloads.
+ * Preserves decimal precision, parses serving_size strings (g/ml/oz),
+ * reconciles per-serving vs per-100g label values, and respects NULL vs 0 nutrients.
+ */
+export function normalizeOpenFoodFactsProduct(barcode: string, data: any): FoodRecord | null {
+  const p = data?.product;
+  const n = p?.nutriments;
+  if (data?.status !== 1 || !p || !n) return null;
+
+  // 1. Parse exact serving size in grams/ml
+  let servingQty = Number(p.serving_quantity);
+  if (!Number.isFinite(servingQty) || servingQty <= 0) {
+    const rawSrv = String(p.serving_size || '');
+    const m = rawSrv.match(/(\d+(?:\.\d+)?)\s*(g|gm|grams?|ml|oz)\b/i);
+    if (m) {
+      const val = Number(m[1]);
+      const u = m[2].toLowerCase();
+      servingQty = u === 'oz' ? Number((val * 28.3495).toFixed(1)) : val;
+    } else {
+      servingQty = 100;
+    }
+  }
+  const safeServingG = Math.max(1, Number(servingQty.toFixed(1)));
+
+  // 2. Extract exact per-100g calories (prefer explicit kcal; reconcile with per-serving label)
+  let kcal100 = Number(n['energy-kcal_100g']);
+  if (!Number.isFinite(kcal100) || kcal100 <= 0) {
+    const kcalServing = Number(n['energy-kcal_serving']);
+    if (Number.isFinite(kcalServing) && kcalServing > 0 && safeServingG > 0) {
+      kcal100 = (kcalServing * 100) / safeServingG;
+    } else {
+      const kj100 = Number(n['energy-kj_100g'] ?? n['energy_100g']);
+      if (Number.isFinite(kj100) && kj100 > 0) {
+        const unitStr = String(n['energy_unit'] || 'kJ').toLowerCase();
+        kcal100 = unitStr === 'kcal' ? kj100 : kj100 / 4.184;
+      } else {
+        kcal100 = 0;
+      }
+    }
+  } else {
+    // If label explicitly provides energy-kcal_serving and serving_quantity, align per-100g when close
+    const kcalServing = Number(n['energy-kcal_serving']);
+    if (Number.isFinite(kcalServing) && kcalServing > 0 && Number(p.serving_quantity) > 0) {
+      const derivedFromServing = (kcalServing * 100) / safeServingG;
+      const diffRatio = Math.abs(derivedFromServing - kcal100) / Math.max(1, kcal100);
+      if (diffRatio <= 0.12) {
+        kcal100 = derivedFromServing;
+      }
+    }
+  }
+
+  const pickNutrient100 = (key100: string, keyServing: string): number => {
+    const v100 = Number(n[key100]);
+    const vSrv = Number(n[keyServing]);
+    if (Number.isFinite(vSrv) && vSrv >= 0 && Number(p.serving_quantity) > 0) {
+      const derived = (vSrv * 100) / safeServingG;
+      if (!Number.isFinite(v100) || Math.abs(derived - v100) / Math.max(1, v100) <= 0.12) {
+        return Number(derived.toFixed(1));
+      }
+    }
+    return Number.isFinite(v100) && v100 >= 0 ? Number(v100.toFixed(1)) : 0;
+  };
+
+  const proteinPer100g = pickNutrient100('proteins_100g', 'proteins_serving');
+  const carbsPer100g = pickNutrient100('carbohydrates_100g', 'carbohydrates_serving');
+  const fatPer100g = pickNutrient100('fat_100g', 'fat_serving');
+
+  const fiberPer100g =
+    n.fiber_100g !== undefined && n.fiber_100g !== null && Number.isFinite(Number(n.fiber_100g))
+      ? Number(Number(n.fiber_100g).toFixed(1))
+      : null;
+
+  let sodiumMgPer100g: number | null = null;
+  if (n.sodium_100g !== undefined && n.sodium_100g !== null && Number.isFinite(Number(n.sodium_100g))) {
+    sodiumMgPer100g = Math.round(Number(n.sodium_100g) * 1000);
+  } else if (n.salt_100g !== undefined && n.salt_100g !== null && Number.isFinite(Number(n.salt_100g))) {
+    sodiumMgPer100g = Math.round(Number(n.salt_100g) * 393.4);
+  }
+
+  const brand = p.brands ? String(p.brands).split(',')[0].trim() : null;
+  const nameEn = String(p.product_name_en || p.product_name || `Scanned Product (${barcode})`).trim();
+  const nameAr = String(p.product_name_ar || p.product_name || `منتج ممسوح (${barcode})`).trim();
+  const servingLabel = p.serving_size ? String(p.serving_size).trim() : `1 serving (${safeServingG}g)`;
+
+  return {
+    id: `food-off-${barcode}`,
+    barcode,
+    nameEn,
+    nameAr,
+    synonyms: [barcode, brand ?? ''].filter(Boolean),
+    brand,
+    regionTags: ['GLOBAL', 'OPEN_FOOD_FACTS'],
+    isHalal: !/pork|bacon|ham|alcohol|wine|gelatin/i.test(`${p.product_name || ''} ${p.ingredients_text || ''}`),
+    allergens: [],
+    preparationState: 'ready',
+    servingSizeG: safeServingG,
+    servingLabelEn: servingLabel,
+    servingLabelAr: servingLabel,
+    kcalPer100g: Math.max(0, Number(kcal100.toFixed(1))),
+    proteinPer100g,
+    carbsPer100g,
+    fatPer100g,
+    fiberPer100g,
+    sodiumMgPer100g,
+    verifiedSource: 'brand_verified',
+  };
+}
+
 const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
   sedentary: 1.2,
   light: 1.375,

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Barcode, Camera, CheckCircle2, Search, X } from 'lucide-react';
+import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
+import { Barcode, Camera, CheckCircle2, ImagePlus, RefreshCw, Search, X, Zap } from 'lucide-react';
 
 interface Props {
   onClose: () => void;
@@ -14,36 +16,61 @@ const SAMPLE_BARCODES = [
   { code: '5010029000016', label: 'Quaker Rolled Oats' },
 ];
 
+function createBarcodeReader(): BrowserMultiFormatReader {
+  const hints = new Map();
+  hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+    BarcodeFormat.EAN_13,
+    BarcodeFormat.EAN_8,
+    BarcodeFormat.UPC_A,
+    BarcodeFormat.UPC_E,
+    BarcodeFormat.CODE_128,
+    BarcodeFormat.CODE_39,
+    BarcodeFormat.ITF,
+  ]);
+  hints.set(DecodeHintType.TRY_HARDER, true);
+  return new BrowserMultiFormatReader(hints, {
+    delayBetweenScanAttempts: 180,
+    delayBetweenScanSuccess: 600,
+  });
+}
+
 export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetected }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const readerRef = useRef<BrowserMultiFormatReader | null>(null);
   const handledRef = useRef(false);
 
   const [manualCode, setManualCode] = useState('');
   const [cameraState, setCameraState] = useState<'starting' | 'active' | 'unsupported' | 'denied'>('starting');
-  const [detectorSupported, setDetectorSupported] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('Starting camera viewfinder...');
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceIdx, setDeviceIdx] = useState(0);
+  const [torchOn, setTorchOn] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('Starting live barcode camera...');
   const [lookingUp, setLookingUp] = useState(false);
 
   const stopCamera = () => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    try {
+      controlsRef.current?.stop();
+    } catch {
+      // ignore stop errors
     }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+    controlsRef.current = null;
+    if (videoRef.current?.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach((t) => t.stop());
+      videoRef.current.srcObject = null;
     }
   };
 
-  const triggerLookup = async (code: string) => {
-    const cleaned = code.trim();
+  const triggerLookup = async (raw: string) => {
+    const cleaned = raw.replace(/\D+/g, '').trim();
     if (!cleaned || lookingUp) return;
     handledRef.current = true;
     stopCamera();
     setLookingUp(true);
-    setStatusMsg(`Looking up barcode #${cleaned}...`);
+    setStatusMsg(`Detected #${cleaned} — fetching nutrition label...`);
     try {
       await onBarcodeDetected(cleaned);
     } finally {
@@ -51,75 +78,111 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
     }
   };
 
-  useEffect(() => {
-    let cancelled = false;
+  const startScanner = async (preferredDeviceId?: string) => {
+    stopCamera();
+    handledRef.current = false;
+    setCameraState('starting');
+    setTorchSupported(false);
+    setTorchOn(false);
 
-    async function initCamera() {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setCameraState('unsupported');
-        setStatusMsg('Camera access not available in this browser — enter or tap a barcode below.');
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
-        }
-        setCameraState('active');
-
-        const BarcodeDetectorCtor = (window as any).BarcodeDetector;
-        if (BarcodeDetectorCtor) {
-          setDetectorSupported(true);
-          setStatusMsg('Align any product barcode inside the frame — auto-scanning...');
-          const detector = new BarcodeDetectorCtor({
-            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
-          });
-          let lastCheck = 0;
-          const scanLoop = async (ts: number) => {
-            if (cancelled || handledRef.current) return;
-            if (ts - lastCheck > 280 && videoRef.current && videoRef.current.readyState >= 2) {
-              lastCheck = ts;
-              try {
-                const hits = await detector.detect(videoRef.current);
-                if (hits && hits.length > 0 && hits[0].rawValue) {
-                  triggerLookup(String(hits[0].rawValue));
-                  return;
-                }
-              } catch {
-                // ignore transient frame decode error
-              }
-            }
-            rafRef.current = requestAnimationFrame(scanLoop);
-          };
-          rafRef.current = requestAnimationFrame(scanLoop);
-        } else {
-          setDetectorSupported(false);
-          setStatusMsg('Camera live — type the barcode digits below (auto-decode supported on Chrome/Android).');
-        }
-      } catch {
-        if (!cancelled) {
-          setCameraState('denied');
-          setStatusMsg('Camera permission not granted — enter the barcode digits or tap a verified sample below.');
-        }
-      }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraState('unsupported');
+      setStatusMsg('Live camera unavailable in this browser — upload a barcode photo or enter digits below.');
+      return;
     }
 
-    initCamera();
+    try {
+      const reader = createBarcodeReader();
+      readerRef.current = reader;
+
+      const videoConstraints: MediaTrackConstraints = preferredDeviceId
+        ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+      const videoEl = videoRef.current;
+      if (!videoEl) return;
+
+      const controls = await reader.decodeFromConstraints(
+        { video: videoConstraints, audio: false },
+        videoEl,
+        (result) => {
+          if (result && !handledRef.current) {
+            const text = result.getText();
+            if (text && /\d{6,14}/.test(text.replace(/\D+/g, ''))) {
+              triggerLookup(text);
+            }
+          }
+        },
+      );
+
+      controlsRef.current = controls;
+      setCameraState('active');
+      setStatusMsg('Hold barcode steady inside the frame — auto-decoding live...');
+
+      if (typeof controls.switchTorch === 'function') {
+        setTorchSupported(true);
+      }
+
+      // Discover available cameras for quick front/back switching
+      try {
+        const allCams = await BrowserMultiFormatReader.listVideoInputDevices();
+        setDevices(allCams);
+      } catch {
+        // ignore device enumeration errors
+      }
+    } catch {
+      setCameraState('denied');
+      setStatusMsg('Camera permission blocked or unavailable — snap a photo, type digits, or tap a sample below.');
+    }
+  };
+
+  useEffect(() => {
+    startScanner();
     return () => {
-      cancelled = true;
+      handledRef.current = true;
       stopCamera();
     };
   }, []);
+
+  const handleSwitchCamera = () => {
+    if (devices.length < 2) return;
+    const nextIdx = (deviceIdx + 1) % devices.length;
+    setDeviceIdx(nextIdx);
+    startScanner(devices[nextIdx].deviceId);
+  };
+
+  const handleToggleTorch = async () => {
+    if (!controlsRef.current?.switchTorch) return;
+    try {
+      const next = !torchOn;
+      await controlsRef.current.switchTorch(next);
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStatusMsg('Decoding barcode from photo...');
+    const url = URL.createObjectURL(file);
+    try {
+      const reader = createBarcodeReader();
+      const res = await reader.decodeFromImageUrl(url);
+      URL.revokeObjectURL(url);
+      if (res?.getText()) {
+        await triggerLookup(res.getText());
+      } else {
+        setStatusMsg('Could not read barcode from that photo — try a sharper, closer shot or type the digits.');
+      }
+    } catch {
+      URL.revokeObjectURL(url);
+      setStatusMsg('No barcode detected in photo — try holding closer in good lighting or enter digits manually.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   return (
     <div
@@ -144,11 +207,13 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
         style={{
           width: '100%',
           maxWidth: 420,
+          maxHeight: '92vh',
+          overflowY: 'auto',
           borderRadius: 22,
           padding: 16,
           display: 'flex',
           flexDirection: 'column',
-          gap: 12,
+          gap: 11,
           boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -171,9 +236,9 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
               <Barcode size={18} />
             </div>
             <div>
-              <div style={{ fontWeight: 900, fontSize: 15 }}>Barcode Scanner</div>
+              <div style={{ fontWeight: 900, fontSize: 15 }}>Live Barcode Scanner</div>
               <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                GCC + Open Food Facts global lookup
+                EAN-13 · UPC-A · GCC + Global Database
               </div>
             </div>
           </div>
@@ -195,7 +260,7 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
           style={{
             position: 'relative',
             width: '100%',
-            height: 210,
+            height: 225,
             borderRadius: 16,
             overflow: 'hidden',
             background: '#0F172A',
@@ -208,6 +273,7 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
             ref={videoRef}
             muted
             playsInline
+            autoPlay
             style={{
               width: '100%',
               height: '100%',
@@ -220,10 +286,10 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
             <div style={{ textAlign: 'center', padding: 18, color: '#CBD5E1' }}>
               <Camera size={32} style={{ marginBottom: 8, opacity: 0.85 }} />
               <div style={{ fontSize: 12, fontWeight: 700 }}>
-                {cameraState === 'starting' ? 'Opening Camera...' : 'Manual / Quick Barcode Mode'}
+                {cameraState === 'starting' ? 'Opening Camera...' : 'Photo / Manual Barcode Mode'}
               </div>
               <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>
-                Works with any EAN-13 / UPC-A grocery barcode
+                Supports EAN-13, EAN-8, UPC-A, UPC-E &amp; Code-128
               </div>
             </div>
           )}
@@ -232,8 +298,8 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
           <div
             style={{
               position: 'absolute',
-              inset: 22,
-              border: '2px dashed rgba(255,255,255,0.55)',
+              inset: '26px 18px',
+              border: '2px solid rgba(255,255,255,0.65)',
               borderRadius: 12,
               pointerEvents: 'none',
               display: 'flex',
@@ -243,21 +309,21 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
           >
             <div
               style={{
-                width: '90%',
+                width: '92%',
                 height: 2,
                 background: cameraState === 'active' ? '#EF4444' : 'rgba(239,68,68,0.45)',
-                boxShadow: '0 0 8px rgba(239,68,68,0.8)',
+                boxShadow: '0 0 10px rgba(239,68,68,0.9)',
               }}
             />
           </div>
 
-          {detectorSupported && cameraState === 'active' && (
+          {cameraState === 'active' && (
             <span
               style={{
                 position: 'absolute',
                 top: 10,
                 left: 10,
-                background: 'rgba(16,185,129,0.9)',
+                background: 'rgba(16,185,129,0.92)',
                 color: '#FFFFFF',
                 fontSize: 10,
                 fontWeight: 800,
@@ -268,14 +334,74 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
                 gap: 4,
               }}
             >
-              <CheckCircle2 size={11} /> AUTO-SCAN ON
+              <CheckCircle2 size={11} /> LIVE SCANNING
             </span>
+          )}
+
+          {/* Camera Controls (Torch + Switch Camera) */}
+          {cameraState === 'active' && (
+            <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', gap: 6 }}>
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={handleToggleTorch}
+                  style={{
+                    background: torchOn ? '#F59E0B' : 'rgba(15,23,42,0.72)',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '5px 7px',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                  title="Toggle flashlight"
+                >
+                  <Zap size={13} />
+                </button>
+              )}
+              {devices.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  style={{
+                    background: 'rgba(15,23,42,0.72)',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '5px 7px',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                  title="Switch camera"
+                >
+                  <RefreshCw size={13} />
+                </button>
+              )}
+            </div>
           )}
         </div>
 
-        {/* Status Text */}
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'center', fontWeight: 600 }}>
-          {statusMsg}
+        {/* Status Text + Scan From Photo Button */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>{statusMsg}</span>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: 'none' }}
+            onChange={handlePhotoUpload}
+          />
+          <button
+            type="button"
+            className="chip active"
+            style={{ flexShrink: 0, padding: '5px 9px', fontSize: 11 }}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImagePlus size={12} /> Photo
+          </button>
         </div>
 
         {/* Manual Barcode Input */}
@@ -289,7 +415,7 @@ export const BarcodeScannerModal: React.FC<Props> = ({ onClose, onBarcodeDetecte
           <input
             className="input tabular"
             inputMode="numeric"
-            placeholder="Enter barcode digits (e.g. 6281007041123)"
+            placeholder="Or type barcode digits (e.g. 6281007041123)"
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
           />

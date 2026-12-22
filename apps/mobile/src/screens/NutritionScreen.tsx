@@ -200,20 +200,22 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
     prepLabel: string | null;
     extraFatG: number;
     source: 'search' | 'barcode';
+    labelOverridden?: boolean;
+    exactStats?: { kcal: number; proteinG: number; carbsG: number; fatG: number };
   }) => {
     setBusy(true);
     try {
-      if (payload.extraFatG > 0 || payload.prepLabel) {
+      if (payload.extraFatG > 0 || payload.prepLabel || payload.labelOverridden) {
         const factor = payload.grams / 100;
         const extraKcal = Math.round(payload.extraFatG * 9);
-        const kcal = Math.round(payload.food.kcalPer100g * factor) + extraKcal;
-        const proteinG = Number((payload.food.proteinPer100g * factor).toFixed(1));
-        const carbsG = Number((payload.food.carbsPer100g * factor).toFixed(1));
-        const fatG = Number((payload.food.fatPer100g * factor + payload.extraFatG).toFixed(1));
+        const kcal = payload.exactStats ? payload.exactStats.kcal : Math.round(payload.food.kcalPer100g * factor) + extraKcal;
+        const proteinG = payload.exactStats ? payload.exactStats.proteinG : Number((payload.food.proteinPer100g * factor).toFixed(1));
+        const carbsG = payload.exactStats ? payload.exactStats.carbsG : Number((payload.food.carbsPer100g * factor).toFixed(1));
+        const fatG = payload.exactStats ? payload.exactStats.fatG : Number((payload.food.fatPer100g * factor + payload.extraFatG).toFixed(1));
         await apiRequest('/v1/meal-logs', {
           method: 'POST',
           body: JSON.stringify({
-            foodId: payload.food.id,
+            foodId: payload.labelOverridden ? undefined : payload.food.id,
             mealSlot: payload.mealSlot,
             source: payload.source,
             grams: payload.grams,

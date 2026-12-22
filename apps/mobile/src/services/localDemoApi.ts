@@ -11,6 +11,7 @@ import {
   generateProgramFromTemplate,
   generateSevenDayMealPlan,
   generateTrainingProgram,
+  normalizeOpenFoodFactsProduct,
   parseNaturalFoodInput,
   searchFoodsBilingual,
   type AthleteProfile,
@@ -368,50 +369,29 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
   }
   if (cleanPath === '/v1/foods/search') {
     const q = params.get('q') || '';
-    const barcode = (params.get('barcode') || '').trim();
+    const barcode = (params.get('barcode') || '').replace(/\D+/g, '').trim();
     if (barcode) {
-      const localMatches = SEED_FOODS.filter((f) => f.barcode === barcode);
+      const candidates = Array.from(
+        new Set([
+          barcode,
+          ...(barcode.length === 12 ? [`0${barcode}`] : []),
+          ...(barcode.length === 13 && barcode.startsWith('0') ? [barcode.slice(1)] : []),
+        ]),
+      );
+      const localMatches = SEED_FOODS.filter((f) => f.barcode && candidates.includes(f.barcode));
       if (localMatches.length > 0) return { foods: localMatches } as T;
       if (/^\d{6,14}$/.test(barcode)) {
-        try {
-          const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`);
-          if (resp.ok) {
-            const data: any = await resp.json();
-            const p = data?.product;
-            const n = p?.nutriments;
-            if (data?.status === 1 && p && n) {
-              const kcal = Number(n['energy-kcal_100g'] ?? (n['energy_100g'] ? Number(n['energy_100g']) / 4.184 : 0));
-              const servingQty = Number(p.serving_quantity) || 100;
-              return {
-                foods: [
-                  {
-                    id: `food-off-${barcode}`,
-                    barcode,
-                    nameEn: String(p.product_name_en || p.product_name || `Scanned Product (${barcode})`).trim(),
-                    nameAr: String(p.product_name_ar || p.product_name || `منتج ممسوح (${barcode})`).trim(),
-                    synonyms: [barcode],
-                    brand: p.brands ? String(p.brands).split(',')[0].trim() : null,
-                    regionTags: ['GLOBAL'],
-                    isHalal: true,
-                    allergens: [],
-                    preparationState: 'ready',
-                    servingSizeG: servingQty > 0 ? servingQty : 100,
-                    servingLabelEn: p.serving_size ? String(p.serving_size) : `1 serving (${servingQty}g)`,
-                    servingLabelAr: `حصة واحدة (${servingQty} جم)`,
-                    kcalPer100g: Math.max(0, Math.round(kcal || 0)),
-                    proteinPer100g: Number((Number(n.proteins_100g) || 0).toFixed(1)),
-                    carbsPer100g: Number((Number(n.carbs_100g) || 0).toFixed(1)),
-                    fatPer100g: Number((Number(n.fat_100g) || 0).toFixed(1)),
-                    fiberPer100g: n.fiber_100g !== undefined ? Number(Number(n.fiber_100g).toFixed(1)) : null,
-                    sodiumMgPer100g: n.sodium_100g !== undefined ? Math.round(Number(n.sodium_100g) * 1000) : null,
-                    verifiedSource: 'brand_verified',
-                  },
-                ],
-              } as T;
+        for (const candidate of candidates) {
+          try {
+            const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(candidate)}.json`);
+            if (resp.ok) {
+              const data: any = await resp.json();
+              const imported = normalizeOpenFoodFactsProduct(candidate, data);
+              if (imported) return { foods: [imported] } as T;
             }
+          } catch {
+            // ignore network errors
           }
-        } catch {
-          // ignore network errors
         }
       }
       return { foods: [] } as T;
