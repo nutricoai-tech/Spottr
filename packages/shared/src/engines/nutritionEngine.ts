@@ -3,6 +3,7 @@ import type {
   ActivityLevel,
   AthleteProfile,
   FoodRecord,
+  FoodUnit,
   GroceryItem,
   MealLog,
   MealPlan,
@@ -11,6 +12,132 @@ import type {
   NutritionTargets,
   PlannedMeal,
 } from '../types/index.js';
+
+export const FOOD_UNIT_OPTIONS: Array<{
+  unit: FoodUnit;
+  label: string;
+  shortLabel: string;
+  gramsPerUnit: number | null;
+}> = [
+  { unit: 'g', label: 'Grams (g)', shortLabel: 'g', gramsPerUnit: 1 },
+  { unit: 'kg', label: 'Kilograms (kg)', shortLabel: 'kg', gramsPerUnit: 1000 },
+  { unit: 'lb', label: 'Pounds (lb)', shortLabel: 'lb', gramsPerUnit: 453.592 },
+  { unit: 'oz', label: 'Ounces (oz)', shortLabel: 'oz', gramsPerUnit: 28.3495 },
+  { unit: 'tbsp', label: 'Tablespoon (tbsp / tp)', shortLabel: 'tbsp', gramsPerUnit: 15 },
+  { unit: 'tsp', label: 'Teaspoon (tsp)', shortLabel: 'tsp', gramsPerUnit: 5 },
+  { unit: 'cup', label: 'Cups (cup)', shortLabel: 'cup', gramsPerUnit: 240 },
+  { unit: 'ml', label: 'Milliliters (ml)', shortLabel: 'ml', gramsPerUnit: 1 },
+  { unit: 'serving', label: 'Serving', shortLabel: 'serving', gramsPerUnit: null },
+];
+
+const UNIT_GRAMS: Record<Exclude<FoodUnit, 'serving'>, number> = {
+  g: 1,
+  kg: 1000,
+  lb: 453.592,
+  oz: 28.3495,
+  tbsp: 15,
+  tsp: 5,
+  cup: 240,
+  ml: 1,
+};
+
+const UNIT_ALIAS_MAP: Record<string, FoodUnit> = {
+  g: 'g',
+  gr: 'g',
+  gm: 'g',
+  gms: 'g',
+  gram: 'g',
+  grams: 'g',
+  kg: 'kg',
+  kgs: 'kg',
+  kilo: 'kg',
+  kilos: 'kg',
+  kilogram: 'kg',
+  kilograms: 'kg',
+  lb: 'lb',
+  lbs: 'lb',
+  pound: 'lb',
+  pounds: 'lb',
+  oz: 'oz',
+  ounce: 'oz',
+  ounces: 'oz',
+  tp: 'tbsp',
+  tbsp: 'tbsp',
+  tbs: 'tbsp',
+  tbl: 'tbsp',
+  tablespoon: 'tbsp',
+  tablespoons: 'tbsp',
+  tsp: 'tsp',
+  teaspoon: 'tsp',
+  teaspoons: 'tsp',
+  cup: 'cup',
+  cups: 'cup',
+  ml: 'ml',
+  milliliter: 'ml',
+  milliliters: 'ml',
+  serving: 'serving',
+  servings: 'serving',
+  portion: 'serving',
+  portions: 'serving',
+};
+
+/**
+ * Deterministic conversion from any supported household or weight unit into grams.
+ */
+export function convertFoodQuantityToGrams(
+  quantity: number,
+  unit: FoodUnit,
+  servingSizeG = 100,
+): number {
+  const safeQty = Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+  const perUnit = unit === 'serving' ? (servingSizeG > 0 ? servingSizeG : 100) : UNIT_GRAMS[unit];
+  return Math.max(0.1, Number((safeQty * perUnit).toFixed(1)));
+}
+
+/**
+ * Parses natural-language food entries such as:
+ * "250g grilled chicken", "0.5 kg beef kabsa", "1.5 lb steak",
+ * "2 tp olive oil", "3 teaspoons honey", "1/2 cup oats".
+ */
+export function parseNaturalFoodInput(text: string): {
+  quantity: number | null;
+  unit: FoodUnit | null;
+  foodQuery: string;
+} {
+  const trimmed = text.trim();
+  if (!trimmed) return { quantity: null, unit: null, foodQuery: '' };
+
+  const numUnitRe =
+    /(?:^|\s)(\d+\s*\/\s*\d+|\d+(?:\.\d+)?)\s*(grams?|gms?|gr|g|kilograms?|kilos?|kgs?|kg|pounds?|lbs?|lb|ounces?|oz|tablespoons?|tbsp|tbs|tbl|tp|teaspoons?|tsp|cups?|cup|milliliters?|ml|servings?|portions?)?(?=\s|$)/i;
+
+  const match = trimmed.match(numUnitRe);
+  if (!match) {
+    return { quantity: null, unit: null, foodQuery: trimmed };
+  }
+
+  const rawNum = match[1].replace(/\s+/g, '');
+  let quantity: number;
+  if (rawNum.includes('/')) {
+    const [num, den] = rawNum.split('/').map(Number);
+    quantity = den > 0 ? Number((num / den).toFixed(3)) : 1;
+  } else {
+    quantity = Number(rawNum);
+  }
+
+  const rawUnit = match[2]?.toLowerCase();
+  const unit: FoodUnit | null = rawUnit ? (UNIT_ALIAS_MAP[rawUnit] ?? null) : null;
+  const foodQuery = trimmed
+    .replace(match[0], ' ')
+    .replace(/\bof\b/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : null,
+    unit,
+    foodQuery: foodQuery || trimmed,
+  };
+}
 
 const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
   sedentary: 1.2,
@@ -215,6 +342,8 @@ export function createImmutableMealLogSnapshot(params: {
   mealSlot: MealSlot;
   food: FoodRecord;
   grams: number;
+  quantity?: number;
+  unit?: FoodUnit;
   source: MealLog['source'];
 }): MealLog {
   const factor = params.grams / 100;
@@ -226,6 +355,8 @@ export function createImmutableMealLogSnapshot(params: {
     foodId: params.food.id,
     customName: `${params.food.nameEn} / ${params.food.nameAr}`,
     grams: params.grams,
+    quantity: params.quantity ?? params.grams,
+    unit: params.unit ?? 'g',
     kcal: Math.round(params.food.kcalPer100g * factor),
     proteinG: Number((params.food.proteinPer100g * factor).toFixed(1)),
     carbsG: Number((params.food.carbsPer100g * factor).toFixed(1)),

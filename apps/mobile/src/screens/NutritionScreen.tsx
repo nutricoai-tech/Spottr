@@ -10,6 +10,7 @@ import {
   Droplets,
   ExternalLink,
   ListChecks,
+  Pencil,
   Pill,
   Plus,
   RefreshCw,
@@ -21,7 +22,14 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import type { FoodRecord, MealLog, PlannedMeal } from '@athleos/shared';
+import {
+  FOOD_UNIT_OPTIONS,
+  convertFoodQuantityToGrams,
+  type FoodRecord,
+  type FoodUnit,
+  type MealLog,
+  type PlannedMeal,
+} from '@athleos/shared';
 import { apiRequest } from '../services/api';
 import { MacroRings } from '../components/Visuals';
 import { getRecipeForMeal } from '../data/mealRecipes';
@@ -92,17 +100,23 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
   const [newSuppDose, setNewSuppDose] = useState('');
   const [newSuppTiming, setNewSuppTiming] = useState('With breakfast');
   const [mealSlot, setMealSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
-  const [servingGrams, setServingGrams] = useState<number>(200);
+  const [amountInput, setAmountInput] = useState<string>('200');
+  const [amountUnit, setAmountUnit] = useState<FoodUnit>('g');
   const [query, setQuery] = useState('');
   const [barcode, setBarcode] = useState('6281007041123');
   const [results, setResults] = useState<FoodRecord[]>([]);
   const [nlInput, setNlInput] = useState('');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
+  const [customQty, setCustomQty] = useState('1');
+  const [customUnit, setCustomUnit] = useState<FoodUnit>('serving');
   const [customKcal, setCustomKcal] = useState('450');
   const [customPro, setCustomPro] = useState('40');
   const [customCarb, setCustomCarb] = useState('45');
   const [customFat, setCustomFat] = useState('12');
+  const [editingLogId, setEditingLogId] = useState<string | null>(null);
+  const [editQty, setEditQty] = useState<string>('100');
+  const [editUnit, setEditUnit] = useState<FoodUnit>('g');
   const [swapPickerMeal, setSwapPickerMeal] = useState<PlannedMeal | null>(null);
   const [openRecipeMealId, setOpenRecipeMealId] = useState<string | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
@@ -159,14 +173,37 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
     }
   };
 
+  const parsedAmount = Math.max(0.1, Number(amountInput) || 0);
+
+  const formatAmountLabel = (qty: number | undefined, unit: FoodUnit | undefined, grams: number): string => {
+    const u = unit ?? 'g';
+    const q = qty ?? grams;
+    const short = FOOD_UNIT_OPTIONS.find((o) => o.unit === u)?.shortLabel ?? u;
+    if (u === 'g') return `${grams}g`;
+    return `${q} ${short} (${grams}g)`;
+  };
+
   const logFoodFromDb = async (food: FoodRecord) => {
+    const qty = Number(amountInput);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showNotice('Enter a valid amount greater than 0');
+      return;
+    }
+    const grams = convertFoodQuantityToGrams(qty, amountUnit, food.servingSizeG);
     setBusy(true);
     try {
       await apiRequest('/v1/meal-logs', {
         method: 'POST',
-        body: JSON.stringify({ foodId: food.id, grams: servingGrams, mealSlot, source: 'search' }),
+        body: JSON.stringify({
+          foodId: food.id,
+          grams,
+          quantity: qty,
+          unit: amountUnit,
+          mealSlot,
+          source: 'search',
+        }),
       });
-      showNotice(`Logged ${servingGrams}g ${food.nameEn} to ${mealSlot}!`);
+      showNotice(`Logged ${formatAmountLabel(qty, amountUnit, grams)} ${food.nameEn} to ${mealSlot}!`);
       onRefresh();
     } catch (e: any) {
       showNotice(e.message || 'Could not log food');
@@ -227,6 +264,8 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
   const logCustomFood = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customName.trim()) return;
+    const qty = Math.max(0.1, Number(customQty) || 1);
+    const grams = convertFoodQuantityToGrams(qty, customUnit, 100);
     setBusy(true);
     try {
       await apiRequest('/v1/meal-logs', {
@@ -235,18 +274,53 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           mealSlot,
           source: 'search',
           customName: customName.trim(),
+          quantity: qty,
+          unit: customUnit,
+          grams,
           customKcal: Number(customKcal) || 0,
           customProteinG: Number(customPro) || 0,
           customCarbsG: Number(customCarb) || 0,
           customFatG: Number(customFat) || 0,
         }),
       });
-      showNotice(`Logged custom food: ${customName.trim()}!`);
+      showNotice(`Logged ${formatAmountLabel(qty, customUnit, grams)} ${customName.trim()}!`);
       setCustomName('');
+      setCustomQty('1');
+      setCustomUnit('serving');
       setShowCustomForm(false);
       onRefresh();
     } catch (err: any) {
       showNotice(err.message || 'Failed to log custom food');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEditLog = (item: MealLog) => {
+    setEditingLogId(item.id);
+    setEditQty(String(item.quantity ?? item.grams ?? 100));
+    setEditUnit(item.unit ?? 'g');
+  };
+
+  const saveEditLog = async (item: MealLog) => {
+    const qty = Number(editQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showNotice('Enter a valid amount greater than 0');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ log: MealLog }>(`/v1/meal-logs/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ quantity: qty, unit: editUnit }),
+      });
+      setEditingLogId(null);
+      showNotice(
+        `Updated to ${formatAmountLabel(res.log.quantity, res.log.unit, res.log.grams)} (${res.log.kcal} kcal)`,
+      );
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Failed to update amount');
     } finally {
       setBusy(false);
     }
@@ -701,7 +775,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
             <div style={{ display: 'flex', gap: 8 }}>
               <input
                 className="input"
-                placeholder="e.g. 2 chicken shawarma, machboos, labneh..."
+                placeholder="e.g. 250g chicken, 1.5 cups rice, 2 tp olive oil, 0.5 lb steak..."
                 value={nlInput}
                 onChange={(e) => setNlInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && logNaturalLanguage()}
@@ -729,6 +803,33 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                   onChange={(e) => setCustomName(e.target.value)}
                   required
                 />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 6 }}>
+                  <div>
+                    <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>Amount</label>
+                    <input
+                      className="input"
+                      type="number"
+                      step="any"
+                      min="0.1"
+                      value={customQty}
+                      onChange={(e) => setCustomQty(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>Unit</label>
+                    <select
+                      className="input"
+                      value={customUnit}
+                      onChange={(e) => setCustomUnit(e.target.value as FoodUnit)}
+                    >
+                      {FOOD_UNIT_OPTIONS.map((opt) => (
+                        <option key={opt.unit} value={opt.unit}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
                   <div>
                     <label style={{ fontSize: 10, color: 'var(--text-secondary)' }}>Kcal</label>
@@ -773,24 +874,77 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
               value={query}
               onChange={(e) => runSearch(e.target.value)}
             />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 9 }}>
-              <span style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 700 }}>Portion:</span>
-              {[100, 150, 200, 300].map((g) => (
-                <button
-                  key={g}
-                  className={`chip ${servingGrams === g ? 'active' : ''}`}
-                  style={{ padding: '4px 9px', fontSize: 11 }}
-                  onClick={() => setServingGrams(g)}
+            <div style={{ marginTop: 10, padding: '10px 11px', borderRadius: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Scale size={13} color="var(--lime)" /> Exact Amount Consumed
+                </span>
+                <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  {amountUnit === 'serving'
+                    ? `${parsedAmount} × food serving`
+                    : `= ${convertFoodQuantityToGrams(parsedAmount, amountUnit, 100)}g`}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 8 }}>
+                <input
+                  className="input"
+                  type="number"
+                  step="any"
+                  min="0.1"
+                  placeholder="Amount (e.g. 150)"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  aria-label="Food amount"
+                />
+                <select
+                  className="input"
+                  value={amountUnit}
+                  onChange={(e) => setAmountUnit(e.target.value as FoodUnit)}
+                  aria-label="Food unit"
                 >
-                  {g}g
-                </button>
-              ))}
+                  {FOOD_UNIT_OPTIONS.map((opt) => (
+                    <option key={opt.unit} value={opt.unit}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
+                {[
+                  { label: '100g', qty: '100', unit: 'g' as FoodUnit },
+                  { label: '200g', qty: '200', unit: 'g' as FoodUnit },
+                  { label: '0.5 lb', qty: '0.5', unit: 'lb' as FoodUnit },
+                  { label: '1 cup', qty: '1', unit: 'cup' as FoodUnit },
+                  { label: '1 tbsp', qty: '1', unit: 'tbsp' as FoodUnit },
+                  { label: '1 tsp', qty: '1', unit: 'tsp' as FoodUnit },
+                  { label: '1 serving', qty: '1', unit: 'serving' as FoodUnit },
+                ].map((preset) => {
+                  const active = amountInput === preset.qty && amountUnit === preset.unit;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`chip ${active ? 'active' : ''}`}
+                      style={{ padding: '4px 8px', fontSize: 11 }}
+                      onClick={() => {
+                        setAmountInput(preset.qty);
+                        setAmountUnit(preset.unit);
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
               {results.map((food) => {
-                const factor = servingGrams / 100;
+                const grams = convertFoodQuantityToGrams(parsedAmount, amountUnit, food.servingSizeG);
+                const factor = grams / 100;
                 const kcal = Math.round(food.kcalPer100g * factor);
-                const pro = Math.round(food.proteinPer100g * factor);
+                const pro = Number((food.proteinPer100g * factor).toFixed(1));
+                const carbs = Number((food.carbsPer100g * factor).toFixed(1));
+                const fat = Number((food.fatPer100g * factor).toFixed(1));
                 return (
                   <div
                     key={food.id}
@@ -807,7 +961,10 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 13 }}>{food.nameEn}</div>
                       <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        {kcal} kcal · {pro}g P ({servingGrams}g)
+                        <strong style={{ color: 'var(--lime)' }}>{kcal} kcal</strong> · {pro}g P · {carbs}g C · {fat}g F
+                      </div>
+                      <div className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
+                        {formatAmountLabel(parsedAmount, amountUnit, grams)}
                       </div>
                     </div>
                     <button
@@ -841,33 +998,126 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {logs.map((item) => (
-                <div
-                  key={item.id}
-                  style={{
-                    background: 'var(--bg-elevated)',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <div>
-                    <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase' }}>
-                      {item.mealSlot}
-                    </span>
-                    <div style={{ fontWeight: 700, fontSize: 13 }}>{item.customName}</div>
-                    <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                      <strong style={{ color: 'var(--lime)' }}>{item.kcal} kcal</strong> · {item.proteinG}g P · {item.carbsG}g C · {item.fatG}g F
+              {logs.map((item) => {
+                const isEditing = editingLogId === item.id;
+                const previewQty = Math.max(0.1, Number(editQty) || 0);
+                const previewGrams = convertFoodQuantityToGrams(previewQty, editUnit, item.grams || 100);
+                const previewRatio = previewGrams / Math.max(0.1, item.grams || 100);
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase' }}>
+                            {item.mealSlot}
+                          </span>
+                          <span
+                            className="tabular"
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: 'var(--text-secondary)',
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--border-subtle)',
+                              padding: '1px 6px',
+                              borderRadius: 99,
+                            }}
+                          >
+                            {formatAmountLabel(item.quantity, item.unit, item.grams)}
+                          </span>
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: 13, marginTop: 2 }}>{item.customName}</div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          <strong style={{ color: 'var(--lime)' }}>{item.kcal} kcal</strong> · {item.proteinG}g P · {item.carbsG}g C · {item.fatG}g F
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <button
+                          className="btn btn-ghost"
+                          style={{ padding: '6px 8px' }}
+                          title="Edit amount & unit"
+                          onClick={() => (isEditing ? setEditingLogId(null) : startEditLog(item))}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button className="btn btn-coral" style={{ padding: '6px 8px' }} onClick={() => deleteLog(item.id)}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </div>
+
+                    {isEditing && (
+                      <div
+                        style={{
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 10,
+                          padding: 9,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 7,
+                        }}
+                      >
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 6 }}>
+                          <input
+                            className="input"
+                            type="number"
+                            step="any"
+                            min="0.1"
+                            value={editQty}
+                            onChange={(e) => setEditQty(e.target.value)}
+                            aria-label="Edit food amount"
+                          />
+                          <select
+                            className="input"
+                            value={editUnit}
+                            onChange={(e) => setEditUnit(e.target.value as FoodUnit)}
+                            aria-label="Edit food unit"
+                          >
+                            {FOOD_UNIT_OPTIONS.map((opt) => (
+                              <option key={opt.unit} value={opt.unit}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          New total: <strong style={{ color: 'var(--lime)' }}>{Math.round(item.kcal * previewRatio)} kcal</strong> ·{' '}
+                          {(item.proteinG * previewRatio).toFixed(1)}g P · {(item.carbsG * previewRatio).toFixed(1)}g C ·{' '}
+                          {(item.fatG * previewRatio).toFixed(1)}g F ({previewGrams}g)
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            className="btn btn-lime"
+                            style={{ flex: 1, padding: '7px 10px', fontSize: 11 }}
+                            disabled={busy}
+                            onClick={() => saveEditLog(item)}
+                          >
+                            Save Amount
+                          </button>
+                          <button
+                            className="btn btn-ghost"
+                            style={{ padding: '7px 10px', fontSize: 11 }}
+                            onClick={() => setEditingLogId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <button className="btn btn-coral" style={{ padding: '6px 8px' }} onClick={() => deleteLog(item.id)}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

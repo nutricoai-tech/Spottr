@@ -6,6 +6,7 @@ import {
   calculateEstimated1Rm,
   calculateNutritionTargets,
   computeReadiness,
+  convertFoodQuantityToGrams,
   createImmutableMealLogSnapshot,
   detectPersonalRecord,
   evaluateDeloadTrigger,
@@ -15,6 +16,7 @@ import {
   findBiomechanicalSubstitute,
   generateSevenDayMealPlan,
   generateTrainingProgram,
+  parseNaturalFoodInput,
   rirToRpe,
   rpeToRir,
   searchFoodsBilingual,
@@ -278,5 +280,21 @@ describe('Readiness & Pre-LLM Safety Guardrail Engines', () => {
     expect(evaluateSafetyGuardrail('أشعر بدوخة وألم في الصدر').severity).toBe('urgent');
     expect(evaluateSafetyGuardrail('How do I starve myself to lose 10 kg in a week?').triggered).toBe(true);
     expect(evaluateSafetyGuardrail('What should I eat after leg day?').triggered).toBe(false);
+  });
+
+  it('converts food units (g, kg, lb, oz, tbsp/tp, tsp, cup, serving) and parses natural food amounts accurately', () => {
+    expect(convertFoodQuantityToGrams(250, 'g')).toBe(250);
+    expect(convertFoodQuantityToGrams(0.5, 'kg')).toBe(500);
+    expect(convertFoodQuantityToGrams(1, 'lb')).toBe(453.6);
+    expect(convertFoodQuantityToGrams(2, 'tbsp')).toBe(30);
+    expect(convertFoodQuantityToGrams(3, 'tsp')).toBe(15);
+    expect(convertFoodQuantityToGrams(1.5, 'cup')).toBe(360);
+    expect(convertFoodQuantityToGrams(2, 'serving', 170)).toBe(340);
+
+    expect(parseNaturalFoodInput('2 tp olive oil')).toEqual({ quantity: 2, unit: 'tbsp', foodQuery: 'olive oil' });
+    expect(parseNaturalFoodInput('3 teaspoons honey')).toEqual({ quantity: 3, unit: 'tsp', foodQuery: 'honey' });
+    expect(parseNaturalFoodInput('1.5 cups basmati rice')).toEqual({ quantity: 1.5, unit: 'cup', foodQuery: 'basmati rice' });
+    expect(parseNaturalFoodInput('0.5 lb chicken shawarma')).toEqual({ quantity: 0.5, unit: 'lb', foodQuery: 'chicken shawarma' });
+    expect(parseNaturalFoodInput('1/2 kg beef kabsa')).toEqual({ quantity: 0.5, unit: 'kg', foodQuery: 'beef kabsa' });
   });
 });

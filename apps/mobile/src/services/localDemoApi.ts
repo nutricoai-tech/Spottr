@@ -5,14 +5,18 @@ import {
   calculateEstimated1Rm,
   calculateNutritionTargets,
   computeReadiness,
+  convertFoodQuantityToGrams,
+  createImmutableMealLogSnapshot,
   evaluateSafetyGuardrail,
   generateProgramFromTemplate,
   generateSevenDayMealPlan,
   generateTrainingProgram,
+  parseNaturalFoodInput,
   searchFoodsBilingual,
   type AthleteProfile,
   type CoachMessage,
   type CoachPersonality,
+  type FoodUnit,
   type MealLog,
   type MealPlan,
   type NutritionTargets,
@@ -94,14 +98,19 @@ function buildInitialState(name = 'Hamza', email = 'hamza@athleos.ae'): DemoStat
         {
           id: 'log-seed-1',
           userId,
-          date: new Date().toISOString().slice(0, 10),
-          slot: 'breakfast',
+          loggedDate: new Date().toISOString().slice(0, 10),
+          mealSlot: 'breakfast',
+          foodId: null,
           customName: firstMeal.nameEn,
-          servings: 1,
+          grams: 350,
+          quantity: 1,
+          unit: 'serving',
           kcal: firstMeal.kcal,
           proteinG: firstMeal.proteinG,
           carbsG: firstMeal.carbsG,
           fatG: firstMeal.fatG,
+          fiberG: firstMeal.fiberG ?? null,
+          source: 'plan',
           loggedAt: new Date().toISOString(),
         },
       ]
@@ -366,25 +375,122 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
     return { foods: q ? searchFoodsBilingual(q, SEED_FOODS) : SEED_FOODS.slice(0, 12) } as T;
   }
   if (cleanPath === '/v1/meal-logs' && method === 'POST') {
-    const food = body.foodId ? SEED_FOODS.find((f) => f.id === body.foodId) : null;
-    const servings = Number(body.servings || 1);
-    const log: MealLog = {
+    const today = new Date().toISOString().slice(0, 10);
+    const mealSlot = body.mealSlot || body.slot || 'lunch';
+    if (body.customName && body.customKcal !== undefined) {
+      const unit: FoodUnit = body.unit || 'g';
+      const resolvedGrams =
+        body.quantity !== undefined && body.unit !== undefined
+          ? convertFoodQuantityToGrams(Number(body.quantity), unit, 100)
+          : Number(body.grams || 100);
+      const log: MealLog = {
+        id: `log-${Date.now()}`,
+        userId: state.user.id,
+        loggedDate: today,
+        mealSlot,
+        foodId: body.foodId ?? null,
+        customName: body.customName,
+        grams: resolvedGrams,
+        quantity: body.quantity !== undefined ? Number(body.quantity) : resolvedGrams,
+        unit,
+        kcal: Math.round(Number(body.customKcal)),
+        proteinG: Number(Number(body.customProteinG || 0).toFixed(1)),
+        carbsG: Number(Number(body.customCarbsG || 0).toFixed(1)),
+        fatG: Number(Number(body.customFatG || 0).toFixed(1)),
+        fiberG: null,
+        source: body.source || 'search',
+        loggedAt: new Date().toISOString(),
+      };
+      state.mealLogs = [log, ...state.mealLogs];
+      saveState(state);
+      return { log } as T;
+    }
+
+    let food = body.foodId ? SEED_FOODS.find((f) => f.id === body.foodId) : undefined;
+    let grams = Number(body.grams || 200);
+    let quantity: number | undefined = body.quantity !== undefined ? Number(body.quantity) : undefined;
+    let unit: FoodUnit | undefined = body.unit;
+
+    if (food && quantity !== undefined && unit !== undefined) {
+      grams = convertFoodQuantityToGrams(quantity, unit, food.servingSizeG);
+    } else if (!food && body.naturalText) {
+      const parsed = parseNaturalFoodInput(String(body.naturalText));
+      const matches = searchFoodsBilingual(parsed.foodQuery, {
+        foods: SEED_FOODS,
+        halalOnly: state.profile.dietType === 'halal',
+        excludeAllergens: state.profile.allergies,
+      });
+      food = matches[0] ?? SEED_FOODS[0];
+      if (parsed.quantity !== null && parsed.unit !== null) {
+        quantity = parsed.quantity;
+        unit = parsed.unit;
+        grams = convertFoodQuantityToGrams(parsed.quantity, parsed.unit, food.servingSizeG);
+      } else if (parsed.quantity !== null) {
+        quantity = Math.min(20, parsed.quantity);
+        unit = 'serving';
+        grams = convertFoodQuantityToGrams(quantity, 'serving', food.servingSizeG);
+      } else {
+        quantity = 1;
+        unit = 'serving';
+        grams = food.servingSizeG;
+      }
+    }
+
+    const resolvedFood = food ?? SEED_FOODS[0];
+    const log = createImmutableMealLogSnapshot({
       id: `log-${Date.now()}`,
       userId: state.user.id,
-      date: new Date().toISOString().slice(0, 10),
-      slot: body.slot || 'lunch',
-      foodId: food?.id,
-      customName: body.customName || food?.nameEn || 'Custom Meal',
-      servings,
-      kcal: Math.round(body.customKcal ?? (food ? food.kcalPer100g * servings : 450)),
-      proteinG: +(body.customProteinG ?? (food ? food.proteinPer100g * servings : 35)).toFixed(1),
-      carbsG: +(body.customCarbsG ?? (food ? food.carbsPer100g * servings : 45)).toFixed(1),
-      fatG: +(body.customFatG ?? (food ? food.fatPer100g * servings : 14)).toFixed(1),
-      loggedAt: new Date().toISOString(),
-    };
+      loggedDate: today,
+      mealSlot,
+      food: resolvedFood,
+      grams,
+      quantity: quantity ?? grams,
+      unit: unit ?? 'g',
+      source: body.naturalText ? 'ai_text' : body.source || 'search',
+    });
     state.mealLogs = [log, ...state.mealLogs];
     saveState(state);
-    return { log } as T;
+    return { log, matchedFood: resolvedFood } as T;
+  }
+  if (cleanPath.startsWith('/v1/meal-logs/') && method === 'PATCH') {
+    const id = cleanPath.replace('/v1/meal-logs/', '');
+    const existing = state.mealLogs.find((l) => l.id === id);
+    if (!existing) throw new Error('Meal log not found');
+    const qty = Number(body.quantity || 1);
+    const unit: FoodUnit = body.unit || 'g';
+    const linkedFood = existing.foodId ? SEED_FOODS.find((f) => f.id === existing.foodId) : undefined;
+    const newGrams = convertFoodQuantityToGrams(qty, unit, linkedFood?.servingSizeG ?? existing.grams ?? 100);
+    let updated: MealLog;
+    if (linkedFood) {
+      const factor = newGrams / 100;
+      updated = {
+        ...existing,
+        grams: newGrams,
+        quantity: qty,
+        unit,
+        kcal: Math.round(linkedFood.kcalPer100g * factor),
+        proteinG: Number((linkedFood.proteinPer100g * factor).toFixed(1)),
+        carbsG: Number((linkedFood.carbsPer100g * factor).toFixed(1)),
+        fatG: Number((linkedFood.fatPer100g * factor).toFixed(1)),
+        fiberG: linkedFood.fiberPer100g === null ? null : Number((linkedFood.fiberPer100g * factor).toFixed(1)),
+      };
+    } else {
+      const ratio = newGrams / Math.max(0.1, existing.grams || 100);
+      updated = {
+        ...existing,
+        grams: newGrams,
+        quantity: qty,
+        unit,
+        kcal: Math.round(existing.kcal * ratio),
+        proteinG: Number((existing.proteinG * ratio).toFixed(1)),
+        carbsG: Number((existing.carbsG * ratio).toFixed(1)),
+        fatG: Number((existing.fatG * ratio).toFixed(1)),
+        fiberG: existing.fiberG === null ? null : Number((existing.fiberG * ratio).toFixed(1)),
+      };
+    }
+    state.mealLogs = state.mealLogs.map((l) => (l.id === id ? updated : l));
+    saveState(state);
+    return { log: updated } as T;
   }
   if (cleanPath.startsWith('/v1/meal-logs/') && method === 'DELETE') {
     const id = cleanPath.replace('/v1/meal-logs/', '');

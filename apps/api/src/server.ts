@@ -6,6 +6,7 @@ import {
   calculateEstimated1Rm,
   calculateNutritionTargets,
   computeReadiness,
+  convertFoodQuantityToGrams,
   createImmutableMealLogSnapshot,
   detectPersonalRecord,
   evaluateDeloadTrigger,
@@ -16,6 +17,7 @@ import {
   PROGRAM_LIBRARY,
   generateProgramFromTemplate,
   generateTrainingProgram,
+  parseNaturalFoodInput,
   searchFoodsBilingual,
   shortenWorkout,
   swapMealMacroMatched,
@@ -25,6 +27,7 @@ import {
   type CoachMessage,
   type Exercise,
   type FoodRecord,
+  type FoodUnit,
   type GymProfile,
   type MealLog,
   type RecoveryDailyMetric,
@@ -651,12 +654,16 @@ export function buildServer(options: { dbPath?: string } = {}) {
     return { foods };
   });
 
+  const foodUnitEnum = z.enum(['g', 'kg', 'lb', 'oz', 'tbsp', 'tsp', 'cup', 'ml', 'serving']);
+
   app.post('/v1/meal-logs', { preHandler: [requireAuth] }, async (req, reply) => {
     const uid = req.auth!.sub;
     const body = z
       .object({
         foodId: z.string().optional(),
         grams: z.number().positive().optional(),
+        quantity: z.number().positive().optional(),
+        unit: foodUnitEnum.optional(),
         mealSlot: z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'suhoor', 'iftar', 'post_taraweeh']).default('lunch'),
         naturalText: z.string().optional(),
         customName: z.string().optional(),
@@ -675,6 +682,11 @@ export function buildServer(options: { dbPath?: string } = {}) {
 
     // Direct custom / planned meal log (immutable macro snapshot)
     if (body.data.customName && body.data.customKcal !== undefined) {
+      const unit: FoodUnit = body.data.unit ?? 'g';
+      const resolvedGrams =
+        body.data.quantity !== undefined && body.data.unit !== undefined
+          ? convertFoodQuantityToGrams(body.data.quantity, body.data.unit, 100)
+          : (body.data.grams ?? 100);
       const snapshot: MealLog = {
         id: `log-${crypto.randomUUID()}`,
         userId: uid,
@@ -682,7 +694,9 @@ export function buildServer(options: { dbPath?: string } = {}) {
         mealSlot: body.data.mealSlot,
         foodId: body.data.foodId ?? null,
         customName: body.data.customName,
-        grams: body.data.grams ?? 100,
+        grams: resolvedGrams,
+        quantity: body.data.quantity ?? resolvedGrams,
+        unit,
         kcal: Math.round(body.data.customKcal),
         proteinG: Number((body.data.customProteinG ?? 0).toFixed(1)),
         carbsG: Number((body.data.customCarbsG ?? 0).toFixed(1)),
@@ -697,20 +711,35 @@ export function buildServer(options: { dbPath?: string } = {}) {
 
     let food: FoodRecord | undefined;
     let grams = body.data.grams ?? 200;
+    let quantity: number | undefined = body.data.quantity;
+    let unit: FoodUnit | undefined = body.data.unit;
 
     if (body.data.foodId) {
       food = allFoods.find((f) => f.id === body.data.foodId);
+      if (food && quantity !== undefined && unit !== undefined) {
+        grams = convertFoodQuantityToGrams(quantity, unit, food.servingSizeG);
+      }
     } else if (body.data.naturalText) {
-      const qtyMatch = body.data.naturalText.match(/(\d+)/);
-      const count = qtyMatch ? Math.min(5, Math.max(1, Number(qtyMatch[1]))) : 1;
-      const cleaned = body.data.naturalText.replace(/\d+/g, '').trim();
-      const matches = searchFoodsBilingual(cleaned, {
+      const parsed = parseNaturalFoodInput(body.data.naturalText);
+      const matches = searchFoodsBilingual(parsed.foodQuery, {
         foods: allFoods,
         halalOnly: profile?.dietType === 'halal',
         excludeAllergens: profile?.allergies ?? [],
       });
       food = matches[0] ?? allFoods[0];
-      grams = food.servingSizeG * count;
+      if (parsed.quantity !== null && parsed.unit !== null) {
+        quantity = parsed.quantity;
+        unit = parsed.unit;
+        grams = convertFoodQuantityToGrams(parsed.quantity, parsed.unit, food.servingSizeG);
+      } else if (parsed.quantity !== null) {
+        quantity = Math.min(20, parsed.quantity);
+        unit = 'serving';
+        grams = convertFoodQuantityToGrams(quantity, 'serving', food.servingSizeG);
+      } else {
+        quantity = 1;
+        unit = 'serving';
+        grams = food.servingSizeG;
+      }
     }
 
     if (!food) return reply.status(404).send({ error: 'Verified food record not found' });
@@ -722,10 +751,68 @@ export function buildServer(options: { dbPath?: string } = {}) {
       mealSlot: body.data.mealSlot,
       food,
       grams,
+      quantity: quantity ?? grams,
+      unit: unit ?? 'g',
       source: body.data.naturalText ? 'ai_text' : body.data.source,
     });
     store.upsert('meal_logs', snapshot, uid);
     return reply.status(201).send({ log: snapshot, matchedFood: food });
+  });
+
+  app.patch('/v1/meal-logs/:id', { preHandler: [requireAuth] }, async (req, reply) => {
+    const uid = req.auth!.sub;
+    const { id } = req.params as { id: string };
+    const existing = store.getById<MealLog>('meal_logs', id);
+    if (!existing) return reply.status(404).send({ error: 'Meal log not found' });
+    if (existing.userId !== uid) return reply.status(403).send({ error: 'Forbidden' });
+
+    const body = z
+      .object({
+        quantity: z.number().positive(),
+        unit: foodUnitEnum,
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.status(400).send({ error: 'Invalid quantity or unit' });
+
+    const allFoods = store.list<FoodRecord>('foods');
+    const linkedFood = existing.foodId ? allFoods.find((f) => f.id === existing.foodId) : undefined;
+    const newGrams = convertFoodQuantityToGrams(
+      body.data.quantity,
+      body.data.unit,
+      linkedFood?.servingSizeG ?? existing.grams ?? 100,
+    );
+
+    let updated: MealLog;
+    if (linkedFood) {
+      const factor = newGrams / 100;
+      updated = {
+        ...existing,
+        grams: newGrams,
+        quantity: body.data.quantity,
+        unit: body.data.unit,
+        kcal: Math.round(linkedFood.kcalPer100g * factor),
+        proteinG: Number((linkedFood.proteinPer100g * factor).toFixed(1)),
+        carbsG: Number((linkedFood.carbsPer100g * factor).toFixed(1)),
+        fatG: Number((linkedFood.fatPer100g * factor).toFixed(1)),
+        fiberG: linkedFood.fiberPer100g === null ? null : Number((linkedFood.fiberPer100g * factor).toFixed(1)),
+      };
+    } else {
+      const ratio = newGrams / Math.max(0.1, existing.grams || 100);
+      updated = {
+        ...existing,
+        grams: newGrams,
+        quantity: body.data.quantity,
+        unit: body.data.unit,
+        kcal: Math.round(existing.kcal * ratio),
+        proteinG: Number((existing.proteinG * ratio).toFixed(1)),
+        carbsG: Number((existing.carbsG * ratio).toFixed(1)),
+        fatG: Number((existing.fatG * ratio).toFixed(1)),
+        fiberG: existing.fiberG === null ? null : Number((existing.fiberG * ratio).toFixed(1)),
+      };
+    }
+
+    store.upsert('meal_logs', updated, uid);
+    return { log: updated };
   });
 
   app.delete('/v1/meal-logs/:id', { preHandler: [requireAuth] }, async (req, reply) => {

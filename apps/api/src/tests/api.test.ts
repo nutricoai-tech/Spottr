@@ -246,4 +246,54 @@ describe('AthleOS Backend API — End-to-End Phase 1 Acceptance Suite', () => {
     expect(imp.statusCode).toBe(200);
     expect(imp.json().imported).toBe(1);
   });
+
+  it('logs foods with custom units (cups, lb, tbsp/tp, tsp) and updates logged food amounts via PATCH', async () => {
+    const hamza = await loginAs('hamza@athleos.ae', 'AthleOS123!');
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/meal-logs',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        foodId: 'food-almarai-greek-yogurt',
+        quantity: 1.5,
+        unit: 'cup',
+        mealSlot: 'breakfast',
+        source: 'search',
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const log = created.json().log;
+    expect(log.grams).toBe(360);
+    expect(log.quantity).toBe(1.5);
+    expect(log.unit).toBe('cup');
+
+    // Update logged amount from 1.5 cups (360g) to 2 tbsp (30g)
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: `/v1/meal-logs/${log.id}`,
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: { quantity: 2, unit: 'tbsp' },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json().log.grams).toBe(30);
+    expect(patched.json().log.quantity).toBe(2);
+    expect(patched.json().log.unit).toBe('tbsp');
+    expect(patched.json().log.kcal).toBeLessThan(log.kcal);
+
+    // Natural language with "tp" alias
+    const nl = await app.inject({
+      method: 'POST',
+      url: '/v1/meal-logs',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        mealSlot: 'lunch',
+        source: 'ai_text',
+        naturalText: '0.5 lb chicken machboos',
+      },
+    });
+    expect(nl.statusCode).toBe(201);
+    expect(nl.json().log.unit).toBe('lb');
+    expect(nl.json().log.grams).toBe(226.8);
+  });
 });

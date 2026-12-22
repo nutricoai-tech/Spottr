@@ -296,6 +296,8 @@ export interface GroceryItem {
   partnerLinks: Array<{ partner: 'Noon Minutes' | 'Carrefour UAE' | 'Instashop'; url: string }>;
 }
 
+export type FoodUnit = 'g' | 'kg' | 'lb' | 'oz' | 'tbsp' | 'tsp' | 'cup' | 'ml' | 'serving';
+
 export interface MealLog {
   id: string;
   userId: string;
@@ -304,6 +306,8 @@ export interface MealLog {
   foodId?: string | null;
   customName: string;
   grams: number;
+  quantity?: number;
+  unit?: FoodUnit;
   // Historical immutable snapshot
   kcal: number;
   proteinG: number;
