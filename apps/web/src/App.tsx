@@ -30,6 +30,10 @@ interface WaitlistEntry {
 
 const LOCAL_WAITLIST_KEY = 'athleos_waitlist_fallback_v1';
 const WAITLIST_SHEET_URL = (import.meta.env.VITE_WAITLIST_SHEET_URL as string | undefined)?.trim() || '';
+const FORMSUBMIT_AJAX_URL = 'https://formsubmit.co/ajax/nutrico.ai@gmail.com';
+const IS_LOCAL_DEV =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
 const COACH_PERSONAS = [
   {
@@ -372,6 +376,12 @@ export const App: React.FC = () => {
       setWlStatus('Please enter a valid email address.');
       return;
     }
+    const alreadyLocal = wlEntries.some((x) => x.email.toLowerCase() === cleaned);
+    if (alreadyLocal && !WAITLIST_SHEET_URL && !IS_LOCAL_DEV) {
+      setWlStatus("You're already on the early-access list — we'll email you the moment AthleOS launches!");
+      return;
+    }
+
     setWlSubmitting(true);
     setWlStatus(null);
     try {
@@ -402,29 +412,72 @@ export const App: React.FC = () => {
           return;
         }
       }
-      const resp = await fetch('/v1/waitlist', {
+
+      if (IS_LOCAL_DEV) {
+        const resp = await fetch('/v1/waitlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleaned,
+            name: wlName.trim() || undefined,
+            source: 'landing_page',
+          }),
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          setWlStatus(
+            data.alreadyJoined
+              ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
+              : "You're in! We'll notify you first when AthleOS launches.",
+          );
+          setWlEmail('');
+          setWlName('');
+          await loadWaitlist();
+          return;
+        }
+      }
+
+      // Send live waitlist signup directly to founder inbox via FormSubmit AJAX
+      const mailResp = await fetch(FORMSUBMIT_AJAX_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify({
           email: cleaned,
-          name: wlName.trim() || undefined,
-          source: 'landing_page',
+          name: wlName.trim() || '(Not provided)',
+          _subject: 'New AthleOS Waitlist Signup!',
+          _template: 'table',
+          _captcha: 'false',
+          source: 'AthleOS Landing Page',
+          signed_up_at: new Date().toISOString(),
         }),
       });
-      if (resp.ok) {
-        const data = await resp.json();
-        setWlStatus(
-          data.alreadyJoined
-            ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
-            : "You're in! We'll notify you first when AthleOS launches.",
-        );
+
+      if (mailResp.ok) {
+        const entry: WaitlistEntry = {
+          id: `wl-${Date.now()}`,
+          email: cleaned,
+          name: wlName.trim() || null,
+          goal: null,
+          createdAt: new Date().toISOString(),
+        };
+        const updated = [entry, ...wlEntries];
+        setWlEntries(updated);
+        setWlCount(updated.length);
+        try {
+          localStorage.setItem(LOCAL_WAITLIST_KEY, JSON.stringify(updated));
+        } catch {
+          // ignore quota errors
+        }
+        setWlStatus("You're in! We'll notify you first when AthleOS launches.");
         setWlEmail('');
         setWlName('');
-        await loadWaitlist();
         return;
       }
     } catch {
-      // fallback to localStorage if API unreachable
+      // fallback to localStorage if network unavailable
     } finally {
       setWlSubmitting(false);
     }
@@ -1668,28 +1721,30 @@ export const App: React.FC = () => {
             <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
               Zero spam. One email when AthleOS launches.
             </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ background: '#1E293B', color: '#E2E8F0', border: '1px solid #334155' }}
-                onClick={() => {
-                  setShowFounderList((v) => !v);
-                  loadWaitlist();
-                }}
-              >
-                <Users size={13} /> {showFounderList ? 'Hide' : 'Founder View'} ({wlCount})
-              </button>
-              {wlCount > 0 && (
+            {IS_LOCAL_DEV && (
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
-                  className="btn btn-sm btn-cobalt"
-                  onClick={handleExportCsv}
+                  className="btn btn-sm"
+                  style={{ background: '#1E293B', color: '#E2E8F0', border: '1px solid #334155' }}
+                  onClick={() => {
+                    setShowFounderList((v) => !v);
+                    loadWaitlist();
+                  }}
                 >
-                  <Download size={13} /> Export CSV
+                  <Users size={13} /> {showFounderList ? 'Hide' : 'Founder View'} ({wlCount})
                 </button>
-              )}
-            </div>
+                {wlCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-cobalt"
+                    onClick={handleExportCsv}
+                  >
+                    <Download size={13} /> Export CSV
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {showFounderList && (
