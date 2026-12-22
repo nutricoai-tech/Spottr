@@ -191,7 +191,6 @@ export const App: React.FC = () => {
   // Early-Access Waitlist State
   const [wlEmail, setWlEmail] = useState('');
   const [wlName, setWlName] = useState('');
-  const [wlGoal, setWlGoal] = useState('Fat Loss & Lean Muscle');
   const [wlSubmitting, setWlSubmitting] = useState(false);
   const [wlStatus, setWlStatus] = useState<string | null>(null);
   const [wlEntries, setWlEntries] = useState<WaitlistEntry[]>([]);
@@ -234,20 +233,20 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onScroll = () => {
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
       const y = window.scrollY;
       setScrollY(y);
       const docH = document.documentElement.scrollHeight - window.innerHeight;
       setScrollPct(docH > 0 ? Math.min(100, (y / docH) * 100) : 0);
 
-      // Compute telemetry section scroll progress (0 -> 1) for continuous SVG ring fill
       if (telemetryRef.current) {
         const r = telemetryRef.current.getBoundingClientRect();
         const prog = Math.min(1, Math.max(0, (window.innerHeight - r.top) / (window.innerHeight + r.height * 0.4)));
         setTelemetryScroll(prog);
       }
 
-      // Active scrollytelling chapter based on viewport center
       const mid = window.innerHeight * 0.46;
       chapterRefs.current.forEach((el, idx) => {
         if (!el) return;
@@ -257,9 +256,15 @@ export const App: React.FC = () => {
         }
       });
     };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    update();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -291,9 +296,9 @@ export const App: React.FC = () => {
   const centerScale = 1 + fanProgress * 0.09;
   const badgeShift = fanProgress * 58;
 
-  // Scroll-linked kinetic rail offsets (opposite horizontal glide driven by scrollY)
-  const railShift1 = -((scrollY * 0.24) % 420);
-  const railShift2 = -280 + ((scrollY * 0.22) % 420);
+  // Smooth bounded horizontal glide on scroll (no modulo snap/teleport)
+  const railShift1 = -Math.min(520, scrollY * 0.16);
+  const railShift2 = -520 + Math.min(520, scrollY * 0.16);
 
   // Scroll-driven readiness ring stroke
   const ringCircumference = 2 * Math.PI * 52;
@@ -334,7 +339,6 @@ export const App: React.FC = () => {
         body: JSON.stringify({
           email: cleaned,
           name: wlName.trim() || undefined,
-          goal: wlGoal,
           source: 'landing_page',
         }),
       });
@@ -365,7 +369,7 @@ export const App: React.FC = () => {
         id: `wl-${Date.now()}`,
         email: cleaned,
         name: wlName.trim() || null,
-        goal: wlGoal,
+        goal: null,
         createdAt: new Date().toISOString(),
       };
       const updated = [entry, ...wlEntries];
@@ -384,8 +388,8 @@ export const App: React.FC = () => {
 
   const handleExportCsv = () => {
     const rows = [
-      ['Email', 'Name', 'Goal', 'Signed Up At'],
-      ...wlEntries.map((e) => [e.email, e.name || '', e.goal || '', e.createdAt]),
+      ['Email', 'Name', 'Signed Up At'],
+      ...wlEntries.map((e) => [e.email, e.name || '', e.createdAt]),
     ];
     const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -673,7 +677,7 @@ export const App: React.FC = () => {
 
       {/* SCROLL-VELOCITY KINETIC FEATURE RAIL (Moves left & right directly as you scroll!) */}
       <section className="kinetic-rail-section">
-        <div className="kinetic-track" style={{ transform: `translateX(${railShift1}px)`, marginBottom: 16 }}>
+        <div className="kinetic-track" style={{ transform: `translate3d(${railShift1}px, 0, 0)`, marginBottom: 16 }}>
           {[...KINETIC_ROW_1, ...KINETIC_ROW_1].map((c, idx) => (
             <div key={`r1-${idx}`} className="kinetic-card">
               <div style={{ fontSize: 10, fontWeight: 900, color: c.color, letterSpacing: '0.1em' }}>{c.tag}</div>
@@ -682,7 +686,7 @@ export const App: React.FC = () => {
             </div>
           ))}
         </div>
-        <div className="kinetic-track" style={{ transform: `translateX(${railShift2}px)` }}>
+        <div className="kinetic-track" style={{ transform: `translate3d(${railShift2}px, 0, 0)` }}>
           {[...KINETIC_ROW_2, ...KINETIC_ROW_2].map((c, idx) => (
             <div key={`r2-${idx}`} className="kinetic-card">
               <div style={{ fontSize: 10, fontWeight: 900, color: c.color, letterSpacing: '0.1em' }}>{c.tag}</div>
@@ -845,7 +849,7 @@ export const App: React.FC = () => {
                 ref={(el) => {
                   chapterRefs.current[idx] = el;
                 }}
-                className={`chapter-card reveal-left ${activeChapter === idx ? 'active' : ''}`}
+                className={`chapter-card ${activeChapter === idx ? 'active' : ''}`}
                 onClick={() => setActiveChapter(idx)}
               >
                 <div className="chapter-num" style={{ color: chap.color }}>
@@ -1363,22 +1367,11 @@ export const App: React.FC = () => {
             <input
               className="waitlist-input"
               type="text"
-              placeholder="First name (optional)"
+              placeholder="Name (optional)"
               value={wlName}
               onChange={(e) => setWlName(e.target.value)}
-              aria-label="First name"
+              aria-label="Name"
             />
-            <select
-              className="waitlist-input"
-              value={wlGoal}
-              onChange={(e) => setWlGoal(e.target.value)}
-              aria-label="Primary goal"
-            >
-              <option value="Fat Loss & Lean Muscle">Fat Loss &amp; Lean Muscle</option>
-              <option value="Bodybuilding / Hypertrophy">Bodybuilding / Hypertrophy</option>
-              <option value="Powerlifting / Powerbuilding">Powerlifting / Powerbuilding</option>
-              <option value="Nutrition & Lifestyle">Nutrition &amp; Lifestyle</option>
-            </select>
             <button type="submit" className="btn btn-accent" disabled={wlSubmitting}>
               <BellRing size={15} /> {wlSubmitting ? 'Saving...' : 'Notify Me'}
             </button>
@@ -1471,7 +1464,7 @@ export const App: React.FC = () => {
                         {entry.name && <span style={{ color: '#94A3B8', marginLeft: 8 }}>({entry.name})</span>}
                       </div>
                       <div style={{ fontSize: 11.5, color: '#93C5FD', fontWeight: 700 }}>
-                        {entry.goal || 'General'} · {new Date(entry.createdAt).toLocaleDateString()}
+                        {new Date(entry.createdAt).toLocaleDateString()}
                       </div>
                     </div>
                   ))}
