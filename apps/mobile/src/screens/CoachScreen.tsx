@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Brain, CheckCircle2, ImagePlus, Send, ShieldAlert, SlidersHorizontal, Trash2, Volume2, X, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Brain, CheckCircle2, ImagePlus, Mic, MicOff, Send, ShieldAlert, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, X, XCircle } from 'lucide-react';
 import type { CoachActionProposal, CoachMemory, CoachMessage, CoachPersonality } from '@athleos/shared';
 import { apiRequest } from '../services/api';
+import {
+  getVoiceCoachEnabled,
+  isSttSupported,
+  setVoiceCoachEnabled,
+  speakCoachCue,
+  startVoiceRecognition,
+  stopCoachSpeech,
+  type VoiceRecognitionHandle,
+} from '../services/voiceCoach';
 import { COACH_AVATARS, COACH_PERSONALITIES, CoachAvatar } from '../components/CoachAvatar';
 
 interface Persona {
@@ -33,7 +42,91 @@ export const CoachScreen: React.FC<Props> = ({
   const [sending, setSending] = useState(false);
   const [showMemories, setShowMemories] = useState(false);
   const [showStudio, setShowStudio] = useState(Boolean(initialOpenStudio));
-  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceOn, setVoiceOn] = useState<boolean>(() => getVoiceCoachEnabled());
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const recognitionRef = useRef<VoiceRecognitionHandle | null>(null);
+  const lastSpokenIdRef = useRef<string | null>(null);
+
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    setVoiceCoachEnabled(next);
+    if (!next) {
+      stopCoachSpeech();
+      setSpeakingMsgId(null);
+    } else {
+      speakCoachCue(`Voice coach active. ${persona.coachName} is in your ear.`, {
+        personality: persona.coachPersonality,
+      });
+    }
+  };
+
+  // Auto-speak the latest assistant message when Voice Coach is enabled
+  useEffect(() => {
+    if (!voiceOn || !messages.length) return;
+    const latest = messages[messages.length - 1];
+    if (latest.role !== 'assistant' || latest.id === lastSpokenIdRef.current) return;
+    lastSpokenIdRef.current = latest.id;
+    speakCoachCue(latest.content, {
+      personality: persona.coachPersonality,
+      onStart: () => setSpeakingMsgId(latest.id),
+      onEnd: () => setSpeakingMsgId((cur) => (cur === latest.id ? null : cur)),
+    });
+  }, [messages, voiceOn, persona.coachPersonality]);
+
+  // Cleanup speech & mic on unmount
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      stopCoachSpeech();
+    };
+  }, []);
+
+  const toggleMic = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setListening(false);
+      setInterimTranscript('');
+      return;
+    }
+    setVoiceNotice(null);
+    stopCoachSpeech();
+    setSpeakingMsgId(null);
+
+    const handle = startVoiceRecognition({
+      lang: 'en-US',
+      onInterim: (text) => setInterimTranscript(text),
+      onFinal: (finalText) => {
+        setListening(false);
+        setInterimTranscript('');
+        recognitionRef.current = null;
+        if (!voiceOn) {
+          setVoiceOn(true);
+          setVoiceCoachEnabled(true);
+        }
+        sendMessage(finalText);
+      },
+      onError: (reason) => {
+        setVoiceNotice(reason);
+        setListening(false);
+        setInterimTranscript('');
+        recognitionRef.current = null;
+      },
+      onEnd: () => {
+        setListening(false);
+        setInterimTranscript('');
+        recognitionRef.current = null;
+      },
+    });
+    if (handle) {
+      recognitionRef.current = handle;
+      setListening(true);
+    }
+  };
 
   useEffect(() => {
     if (initialOpenStudio) {
@@ -157,7 +250,15 @@ export const CoachScreen: React.FC<Props> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 5 }}>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              className={`chip ${voiceOn ? 'active' : ''}`}
+              style={{ padding: '6px 9px' }}
+              onClick={toggleVoice}
+              title="Toggle Hands-Free Spoken Coach Replies"
+            >
+              {voiceOn ? <Volume2 size={13} /> : <VolumeX size={13} />} {voiceOn ? 'Voice' : 'Muted'}
+            </button>
             <button
               className={`chip ${showStudio ? 'active' : ''}`}
               style={{ padding: '6px 10px' }}
@@ -352,8 +453,38 @@ export const CoachScreen: React.FC<Props> = ({
                   }}
                 >
                   {!isUser && (
-                    <div style={{ fontSize: 10, fontWeight: 800, color: activePersonalityMeta.color, marginBottom: 3 }}>
-                      {persona.coachName}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: activePersonalityMeta.color }}>
+                        {persona.coachName}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (speakingMsgId === msg.id) {
+                            stopCoachSpeech();
+                            setSpeakingMsgId(null);
+                          } else {
+                            speakCoachCue(msg.content, {
+                              personality: persona.coachPersonality,
+                              onStart: () => setSpeakingMsgId(msg.id),
+                              onEnd: () => setSpeakingMsgId((cur) => (cur === msg.id ? null : cur)),
+                            });
+                          }
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: speakingMsgId === msg.id ? 'var(--lime)' : 'var(--text-muted)',
+                          cursor: 'pointer',
+                          padding: 2,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
+                        title={speakingMsgId === msg.id ? 'Stop speaking' : 'Listen to coach reply'}
+                        aria-label={speakingMsgId === msg.id ? 'Stop speaking' : 'Listen to coach reply'}
+                      >
+                        {speakingMsgId === msg.id ? <Square size={11} /> : <Volume2 size={12} />}
+                      </button>
                     </div>
                   )}
                   {msg.safetyFlagged && (
@@ -400,11 +531,51 @@ export const CoachScreen: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Chat Composer */}
+      {/* Live Mic Listening / Notice Banner */}
+      {(listening || voiceNotice) && (
+        <div
+          className="card"
+          style={{
+            padding: '8px 12px',
+            borderColor: listening ? 'var(--lime)' : 'var(--coral)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <span style={{ color: listening ? 'var(--lime)' : 'var(--coral)', fontWeight: 700 }}>
+            {listening
+              ? interimTranscript
+                ? `Listening: "${interimTranscript}"`
+                : `Listening to you... speak now for ${persona.coachName}`
+              : voiceNotice}
+          </span>
+          {listening && (
+            <button className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: 11 }} onClick={toggleMic}>
+              Stop
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Chat Composer with Hands-Free Mic */}
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+        <button
+          type="button"
+          className={`btn ${listening ? 'btn-coral' : 'btn-ghost'}`}
+          style={{ padding: '0 12px', flexShrink: 0 }}
+          onClick={toggleMic}
+          disabled={sending}
+          title={isSttSupported() ? 'Hands-free voice mic' : 'Voice mic (Chrome/Safari)'}
+          aria-label="Hands-free voice microphone"
+        >
+          {listening ? <MicOff size={15} /> : <Mic size={15} />}
+        </button>
         <input
           className="input"
-          placeholder={`Message ${persona.coachName}...`}
+          placeholder={listening ? 'Listening...' : `Message or talk to ${persona.coachName}...`}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && sendMessage(input)}

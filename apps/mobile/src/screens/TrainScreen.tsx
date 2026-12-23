@@ -13,10 +13,19 @@ import {
   Sparkles,
   Timer,
   Trophy,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   Wind,
 } from 'lucide-react';
+import {
+  getVoiceCoachEnabled,
+  playAudioCue,
+  setVoiceCoachEnabled,
+  speakCoachCue,
+  stopCoachSpeech,
+} from '../services/voiceCoach';
 import {
   PROGRAM_LIBRARY,
   SEED_EXERCISES,
@@ -62,6 +71,7 @@ export const TrainScreen: React.FC<Props> = ({
 
   const [loggedSets, setLoggedSets] = useState<WorkoutSet[]>([]);
   const [restSeconds, setRestSeconds] = useState<number>(0);
+  const [voiceCuesOn, setVoiceCuesOn] = useState<boolean>(() => getVoiceCoachEnabled());
   const [summary, setSummary] = useState<WorkoutSession | null>(null);
   const [pendingQueue, setPendingQueue] = useState<WorkoutSession[]>(() => getOfflineQueue());
   const [toast, setToast] = useState<string>('');
@@ -80,9 +90,28 @@ export const TrainScreen: React.FC<Props> = ({
 
   useEffect(() => {
     if (restSeconds <= 0) return;
-    const id = setInterval(() => setRestSeconds((s) => Math.max(0, s - 1)), 1000);
+    const id = setInterval(() => {
+      setRestSeconds((s) => {
+        const next = Math.max(0, s - 1);
+        if (voiceCuesOn) {
+          if (next === 10) {
+            speakCoachCue('10 seconds left. Get back to the bar.');
+          } else if (next === 3 || next === 2 || next === 1) {
+            playAudioCue('tick');
+          } else if (next === 0) {
+            playAudioCue('go');
+            speakCoachCue("Rest is up! Lock in and crush your next set.");
+          }
+        }
+        return next;
+      });
+    }, 1000);
     return () => clearInterval(id);
-  }, [restSeconds]);
+  }, [restSeconds, voiceCuesOn]);
+
+  useEffect(() => {
+    return () => stopCoachSpeech();
+  }, []);
 
   useEffect(() => {
     if (cardioTimerSec <= 0) return;
@@ -106,7 +135,11 @@ export const TrainScreen: React.FC<Props> = ({
     setCardioTimerSec(0);
     setCardioDone(false);
     setPhase('warmup');
-    setActiveDay(shorten30 ? shortenWorkout(day, 30, SEED_EXERCISES) : day);
+    const chosen = shorten30 ? shortenWorkout(day, 30, SEED_EXERCISES) : day;
+    setActiveDay(chosen);
+    if (voiceCuesOn) {
+      speakCoachCue(`Starting ${chosen.titleEn}. Let's knock out your dynamic warm-up first and then attack your main lifts.`);
+    }
   };
 
   const toggleDrill = (id: string) => {
@@ -118,7 +151,15 @@ export const TrainScreen: React.FC<Props> = ({
     const e1rm = calculateEstimated1Rm(weightKg, reps);
     const isPr = setNum === 1 && weightKg >= 60;
     const exName = SEED_EXERCISES.find((e) => e.id === exerciseId)?.nameEn ?? 'Lift';
-    if (isPr) setPrBanner(`NEW PR! ${exName} · e1RM ${e1rm} kg`);
+    if (isPr) {
+      setPrBanner(`NEW PR! ${exName} · e1RM ${e1rm} kg`);
+      if (voiceCuesOn) {
+        playAudioCue('pr');
+        speakCoachCue(`New personal record on ${exName}! ${weightKg} kilos for ${reps} reps. Estimated one rep max ${e1rm} kilos. Take ${restSec} seconds to recover.`);
+      }
+    } else if (voiceCuesOn) {
+      speakCoachCue(`Set ${setNum} logged on ${exName}. ${restSec} seconds rest.`);
+    }
 
     const newSet: WorkoutSet = {
       id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -167,6 +208,12 @@ export const TrainScreen: React.FC<Props> = ({
 
   const finishWorkout = async () => {
     if (!activeDay) return;
+    if (voiceCuesOn) {
+      const prs = loggedSets.filter((s) => s.isPr).length;
+      speakCoachCue(
+        `Session complete! You logged ${loggedSets.length} working sets${prs > 0 ? ` and smashed ${prs} personal record${prs === 1 ? '' : 's'}` : ''}. Great work — hit your protein target today.`,
+      );
+    }
     const sessionId = `offline-${crypto.randomUUID()}`;
     const totalVolumeKg = loggedSets.reduce((acc, s) => acc + s.weightKg * s.reps, 0);
     const session: WorkoutSession = {
@@ -268,7 +315,24 @@ export const TrainScreen: React.FC<Props> = ({
                 </div>
                 <h2 style={{ margin: '4px 0 0', fontSize: 19 }}>{activeDay.titleEn}</h2>
               </div>
-              <div style={{ display: 'flex', gap: 5 }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <button
+                  className={`chip ${voiceCuesOn ? 'active' : ''}`}
+                  style={{ padding: '5px 8px', fontSize: 10 }}
+                  onClick={() => {
+                    const next = !voiceCuesOn;
+                    setVoiceCuesOn(next);
+                    setVoiceCoachEnabled(next);
+                    if (!next) {
+                      stopCoachSpeech();
+                    } else {
+                      speakCoachCue('In-workout voice cues active. I will call your rest countdowns and PRs.');
+                    }
+                  }}
+                  title="Toggle Hands-Free Rest & PR Voice Cues"
+                >
+                  {voiceCuesOn ? <Volume2 size={11} /> : <VolumeX size={11} />} {voiceCuesOn ? 'Voice ON' : 'Voice'}
+                </button>
                 <button
                   className={`chip ${includeMobility ? 'active' : ''}`}
                   style={{ padding: '5px 8px', fontSize: 10 }}
