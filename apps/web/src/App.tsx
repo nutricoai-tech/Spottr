@@ -560,18 +560,39 @@ export const App: React.FC = () => {
             <br />
             Meet Your <span className="cobalt-word">24/7 AI</span> Coach.
           </h1>
+          <form className="hero-waitlist-form" onSubmit={handleJoinWaitlist}>
+            <div className="hero-waitlist-pill">
+              <input
+                type="email"
+                required
+                value={wlEmail}
+                onChange={(e) => setWlEmail(e.target.value)}
+                placeholder="Enter your email for early access..."
+                aria-label="Email address for waitlist"
+                className="hero-waitlist-input"
+              />
+              <button type="submit" className="btn btn-accent hero-waitlist-btn" disabled={wlSubmitting}>
+                {wlSubmitting ? 'Joining...' : 'Join Waitlist'} <BellRing size={15} />
+              </button>
+            </div>
+            {wlStatus && <div className="hero-waitlist-status">{wlStatus}</div>}
+            <div className="hero-waitlist-meta">
+              <span>
+                <strong style={{ color: 'var(--text)' }}>
+                  {wlCount > 0 ? `${wlCount} early athlete${wlCount === 1 ? '' : 's'} joined` : 'Be among the first'}
+                </strong>{' '}
+                · 100% free waitlist · No spam
+              </span>
+              <span className="hero-meta-dot">·</span>
+              <a href="#playground" className="hero-sandbox-link">
+                Try Interactive Sandbox <Sparkles size={13} />
+              </a>
+            </div>
+          </form>
           <p className="hero-sub">
             AthleOS unites a 24/7 named AI coach, MyFitnessPal-speed exact gram &amp; barcode nutrition, complete
             5-phase A-to-Z workouts, and earned cheat-meal rewards — all in your pocket.
           </p>
-          <div className="hero-ctas">
-            <a href="#waitlist" className="btn btn-accent">
-              Get Notified at Launch <BellRing size={16} />
-            </a>
-            <a href="#playground" className="btn btn-ghost">
-              Try Interactive Sandbox <Sparkles size={16} />
-            </a>
-          </div>
         </div>
 
         {/* Scroll-Reactive 3-Phone 3D Telemetry Fan */}

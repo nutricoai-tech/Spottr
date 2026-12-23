@@ -286,11 +286,92 @@ body {
 }
 
 .hero-sub {
-  font-size: clamp(16px, 2vw, 19px);
+  font-size: clamp(15.5px, 1.9vw, 18.5px);
   line-height: 1.55;
   color: var(--text-muted);
-  max-width: 680px;
-  margin: 0 auto 30px;
+  max-width: 660px;
+  margin: 0 auto 44px;
+}
+
+.hero-waitlist-form {
+  max-width: 560px;
+  margin: 24px auto 22px;
+}
+
+.hero-waitlist-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 14px 36px rgba(13, 19, 33, 0.10);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hero-waitlist-pill:focus-within {
+  border-color: var(--cobalt);
+  box-shadow: 0 16px 40px rgba(37, 99, 235, 0.18);
+}
+
+.hero-waitlist-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 4px;
+}
+
+.hero-waitlist-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.78;
+}
+
+.hero-waitlist-btn {
+  flex-shrink: 0;
+  padding: 12px 22px;
+  font-size: 14px;
+}
+
+.hero-waitlist-status {
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--emerald);
+}
+
+.hero-waitlist-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hero-meta-dot {
+  opacity: 0.45;
+}
+
+.hero-sandbox-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cobalt);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.hero-sandbox-link:hover {
+  text-decoration: underline;
 }
 
 .hero-ctas {
@@ -1063,13 +1144,37 @@ body {
     margin-bottom: 16px;
     line-height: 1.3;
   }
+  .hero h1,
   .hero-title {
-    font-size: 36px;
-    line-height: 1.08;
+    font-size: 35px;
+    line-height: 1.06;
     margin-bottom: 14px;
   }
-  .hero-sub {
+  .hero-waitlist-form {
+    margin: 18px auto 18px;
+  }
+  .hero-waitlist-pill {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 20px;
+    padding: 8px;
+    gap: 8px;
+  }
+  .hero-waitlist-input {
+    padding: 10px 12px;
     font-size: 15px;
+    text-align: center;
+  }
+  .hero-waitlist-btn {
+    width: 100%;
+    border-radius: 14px;
+    padding: 12px 18px;
+  }
+  .hero-meta-dot {
+    display: none;
+  }
+  .hero-sub {
+    font-size: 14.5px;
     line-height: 1.5;
     margin-bottom: 22px;
   }
