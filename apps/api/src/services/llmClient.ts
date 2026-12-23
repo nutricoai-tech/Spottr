@@ -183,7 +183,7 @@ export async function generateLiveLlmReply(params: {
       };
     }
 
-    // Google Gemini (try configured model first, fallback to gemini-2.0-flash if unavailable)
+    // Google Gemini — try preferred Flash models, and auto-discover an active Flash model if Google retired one
     const contents = [
       ...history.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -191,32 +191,30 @@ export async function generateLiveLlmReply(params: {
       })),
       { role: 'user', parts: [{ text: userMessage }] },
     ];
-    const candidateModels = config.model === 'gemini-2.0-flash' ? [config.model] : [config.model, 'gemini-2.0-flash'];
-    let lastGeminiErr: Error | null = null;
-    for (const modelName of candidateModels) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
-      const generationConfig: Record<string, any> = {
-        temperature,
-        maxOutputTokens: Math.max(maxTokens, 768),
-      };
-      if (modelName.includes('2.5')) {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
-      }
+    const candidateModels = Array.from(
+      new Set([config.model, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.0-flash']),
+    );
+
+    const callGeminiModel = async (modelName: string) => {
+      const cleanModel = modelName.replace(/^models\//, '');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
       const resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig,
+          generationConfig: {
+            temperature,
+            maxOutputTokens: Math.max(maxTokens, 768),
+          },
         }),
         signal: controller.signal,
       });
 
       if (!resp.ok) {
         const errText = await resp.text().catch(() => '');
-        lastGeminiErr = new Error(`gemini (${modelName}) HTTP ${resp.status}: ${errText.slice(0, 200)}`);
-        continue;
+        throw new Error(`gemini (${cleanModel}) HTTP ${resp.status}: ${errText.slice(0, 220)}`);
       }
 
       const data: any = await resp.json();
@@ -224,21 +222,55 @@ export async function generateLiveLlmReply(params: {
         data?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('\n') ?? '',
       ).trim();
       if (!content) {
-        lastGeminiErr = new Error(`gemini (${modelName}) returned empty content`);
-        continue;
+        throw new Error(`gemini (${cleanModel}) returned empty content`);
       }
 
       const inputTokens = Number(data?.usageMetadata?.promptTokenCount ?? 0);
       const outputTokens = Number(data?.usageMetadata?.candidatesTokenCount ?? 0);
       return {
         content,
-        model: modelName,
-        provider: 'gemini',
+        model: cleanModel,
+        provider: 'gemini' as const,
         inputTokens,
         outputTokens,
         estimatedCostUsd: estimateCostUsd('gemini', inputTokens, outputTokens),
       };
+    };
+
+    let lastGeminiErr: Error | null = null;
+    for (const modelName of candidateModels) {
+      try {
+        return await callGeminiModel(modelName);
+      } catch (err) {
+        lastGeminiErr = err instanceof Error ? err : new Error(String(err));
+      }
     }
+
+    // Last-resort auto-discovery from Google's live models list
+    try {
+      const listResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(config.apiKey)}`,
+        { signal: controller.signal },
+      );
+      if (listResp.ok) {
+        const listData: any = await listResp.json();
+        const available: string[] = (listData?.models || [])
+          .filter((m: any) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map((m: any) => String(m.name || '').replace(/^models\//, ''))
+          .filter((n: string) => n.includes('gemini') && n.includes('flash'));
+        for (const discovered of available.slice(0, 3)) {
+          if (candidateModels.includes(discovered)) continue;
+          try {
+            return await callGeminiModel(discovered);
+          } catch (err) {
+            lastGeminiErr = err instanceof Error ? err : new Error(String(err));
+          }
+        }
+      }
+    } catch {
+      // ignore discovery errors and throw lastGeminiErr
+    }
+
     if (lastGeminiErr) throw lastGeminiErr;
     return null;
   } catch (err) {
