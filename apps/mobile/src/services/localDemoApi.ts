@@ -26,7 +26,7 @@ import {
   type TrainingProgram,
 } from '@athleos/shared';
 
-const STATE_KEY = 'athleos_static_demo_state_v2';
+const STATE_KEY = 'athleos_static_demo_state_v3';
 
 interface DemoState {
   user: { id: string; email: string; ramadanModeEnabled: boolean; locale: 'en' | 'ar' };
@@ -65,7 +65,7 @@ function makeGymProfile(profile: AthleteProfile & { equipmentAccess?: string[] }
     availableEquipment:
       profile.equipmentAccess?.length
         ? profile.equipmentAccess
-        : ['barbell', 'dumbbell', 'cable', 'machine', 'bench', 'pullup_bar'],
+        : ['barbell', 'dumbbells', 'cables', 'machines', 'bench', 'pullup_bar'],
   };
 }
 
@@ -88,7 +88,7 @@ function buildInitialState(name = 'Hamza', email = 'hamza@athleos.ae'): DemoStat
     allergies: ['peanuts'],
     dislikedFoods: [],
     injuries: [],
-    equipmentAccess: ['barbell', 'dumbbell', 'cable', 'machine', 'bench', 'pullup_bar'],
+    equipmentAccess: ['barbell', 'dumbbells', 'cables', 'machines', 'bench', 'pullup_bar'],
     coachName: 'Coach Marcus',
     coachAvatar: 'avatar-marcus',
     coachPersonality: 'motivational',

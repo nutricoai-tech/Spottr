@@ -241,6 +241,13 @@ export function shortenWorkout(
   };
 }
 
+function hasEquipment(availableEquipment: string[], equipment: string): boolean {
+  if (equipment === 'bodyweight' || availableEquipment.length === 0) return true;
+  const norm = (s: string) => s.toLowerCase().replace(/s$/, '');
+  const target = norm(equipment);
+  return availableEquipment.some((e) => norm(e) === target);
+}
+
 export function findBiomechanicalSubstitute(
   exerciseId: string,
   availableEquipment: string[],
@@ -252,7 +259,7 @@ export function findBiomechanicalSubstitute(
 
   const isSafe = (ex: Exercise) =>
     ex.id !== exerciseId &&
-    (availableEquipment.length === 0 || availableEquipment.includes(ex.equipment) || ex.equipment === 'bodyweight') &&
+    hasEquipment(availableEquipment, ex.equipment) &&
     !ex.contraindications.some((c) => injuries.includes(c));
 
   for (const subId of original.substitutes) {
@@ -273,7 +280,7 @@ function pickSafeExercise(
     const ex = catalog.find((e) => e.id === id);
     if (
       ex &&
-      (availableEquipment.includes(ex.equipment) || ex.equipment === 'bodyweight') &&
+      hasEquipment(availableEquipment, ex.equipment) &&
       !ex.contraindications.some((c) => injuries.includes(c))
     ) {
       return ex;
