@@ -179,7 +179,7 @@ export const OnboardingScreen: React.FC<Props> = ({ onCompleted }) => {
     {
       id: 'm0',
       role: 'coach',
-      text: "Hey! Welcome to AthleOS. I'm your 24/7 AI Coach — I don't do generic templates. Let's chat for 60 seconds so I can design your exact workouts, recipes, and daily targets around your life. First, what's your name?",
+      text: "Hey! Welcome to Spottr. I'm your 24/7 AI Coach — I don't do generic templates. Let's chat for 60 seconds so I can design your exact workouts, recipes, and daily targets around your life. First, what's your name?",
     },
   ]);
 
@@ -437,7 +437,7 @@ export const OnboardingScreen: React.FC<Props> = ({ onCompleted }) => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: 'var(--lime)' }}>
               <Sparkles size={14} /> BUILT FOR {intake.displayName.toUpperCase()}
             </div>
-            <h2 style={{ margin: 0, fontSize: 20 }}>Your Custom AthleOS Blueprint</h2>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Your Custom Spottr Blueprint</h2>
 
             <div style={{ background: 'var(--bg-elevated)', padding: 12, borderRadius: 14, border: '1px solid var(--border-subtle)' }}>
               <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)' }}>ASSIGNED TRUSTED PROGRAM</div>

@@ -379,7 +379,7 @@ export const App: React.FC = () => {
     }
     const alreadyLocal = wlEntries.some((x) => x.email.toLowerCase() === cleaned);
     if (alreadyLocal && !WAITLIST_SHEET_URL && !IS_LOCAL_DEV) {
-      setWlStatus("You're already on the early-access list — we'll email you the moment AthleOS launches!");
+      setWlStatus("You're already on the early-access list — we'll email you the moment Spottr launches!");
       return;
     }
 
@@ -405,8 +405,8 @@ export const App: React.FC = () => {
           if (typeof data.count === 'number') setWlCount(data.count);
           setWlStatus(
             data.alreadyJoined
-              ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
-              : "You're in! We'll notify you first when AthleOS launches.",
+              ? "You're already on the early-access list — we'll email you the moment Spottr launches!"
+              : "You're in! We'll notify you first when Spottr launches.",
           );
           setWlEmail('');
           setWlName('');
@@ -428,8 +428,8 @@ export const App: React.FC = () => {
           const data = await resp.json();
           setWlStatus(
             data.alreadyJoined
-              ? "You're already on the early-access list — we'll email you the moment AthleOS launches!"
-              : "You're in! We'll notify you first when AthleOS launches.",
+              ? "You're already on the early-access list — we'll email you the moment Spottr launches!"
+              : "You're in! We'll notify you first when Spottr launches.",
           );
           setWlEmail('');
           setWlName('');
@@ -454,7 +454,7 @@ export const App: React.FC = () => {
       } catch {
         // ignore quota errors
       }
-      setWlStatus("You're in! We'll notify you first when AthleOS launches.");
+      setWlStatus("You're in! We'll notify you first when Spottr launches.");
       setWlEmail('');
       setWlName('');
       return;
@@ -484,7 +484,7 @@ export const App: React.FC = () => {
       } catch {
         // ignore quota errors
       }
-      setWlStatus("You're in! We'll notify you first when AthleOS launches.");
+      setWlStatus("You're in! We'll notify you first when Spottr launches.");
       setWlEmail('');
       setWlName('');
     }
@@ -514,8 +514,22 @@ export const App: React.FC = () => {
       <header className="nav-wrap">
         <nav className={`nav-pill ${scrollY > 60 ? 'compact' : ''}`}>
           <a href="#top" className="brand">
-            <span className="brand-mark">A</span>
-            <span>AthleOS</span>
+            <svg viewBox="0 0 120 120" width="30" height="30" style={{ borderRadius: 8, flexShrink: 0 }} aria-label="Spottr Logo">
+              <defs>
+                <linearGradient id="wb-bg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#131A2C" />
+                  <stop offset="100%" stopColor="#06080D" />
+                </linearGradient>
+                <linearGradient id="wb-blue" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="100%" stopColor="#2563EB" />
+                </linearGradient>
+              </defs>
+              <rect width="120" height="120" fill="url(#wb-bg)" />
+              <path d="M88 26 C64 20 34 26 28 45 C24 58 36 65 56 67 C43 60 40 53 44 47 C50 38 70 38 84 41 Z" fill="#FFFFFF" />
+              <path d="M32 94 C56 100 86 94 92 75 C96 62 84 55 64 53 C77 60 80 67 76 73 C70 82 50 82 36 79 Z" fill="url(#wb-blue)" />
+            </svg>
+            <span style={{ fontWeight: 900, letterSpacing: '-0.02em' }}>SPOTTR</span>
           </a>
           <div className="nav-links">
             <a href="#telemetry">Telemetry</a>
@@ -913,7 +927,7 @@ export const App: React.FC = () => {
                 <div style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>Weekly Muscle Activation Heatmap</div>
               </div>
               <span style={{ fontSize: 12.5, fontWeight: 800, color: '#94A3B8' }}>
-                Auto-balanced by AthleOS Progression Engine
+                Auto-balanced by Spottr Progression Engine
               </span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 20 }}>
@@ -953,7 +967,7 @@ export const App: React.FC = () => {
         <div className="reveal">
           <h2 className="section-title">From signup chat to daily PRs.</h2>
           <p className="section-sub">
-            Scroll down or click any chapter to see how AthleOS guides your training, nutrition, and recovery day from
+            Scroll down or click any chapter to see how Spottr guides your training, nutrition, and recovery day from
             start to finish.
           </p>
         </div>
@@ -1046,7 +1060,7 @@ export const App: React.FC = () => {
       <section id="playground" className="playground-section">
         <div className="container">
           <div className="reveal">
-            <h2 className="section-title">Test-drive AthleOS right here.</h2>
+            <h2 className="section-title">Test-drive Spottr right here.</h2>
             <p className="section-sub">
               Switch your AI coach personality, calculate exact food macros in any unit, or estimate annual savings over
               a monthly personal trainer.
@@ -1238,7 +1252,7 @@ export const App: React.FC = () => {
                     Stop paying thousands for 3 hours a week.
                   </h3>
                   <p style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 20 }}>
-                    Slide your current monthly personal trainer cost to see how much you save every year with AthleOS
+                    Slide your current monthly personal trainer cost to see how much you save every year with Spottr
                     coaching you 24/7.
                   </p>
                   <label style={{ display: 'block', fontSize: 13.5, fontWeight: 800, marginBottom: 10 }}>
@@ -1301,7 +1315,7 @@ export const App: React.FC = () => {
                 1-tap Halal &amp; Ramadan adaptation.
               </h2>
               <p style={{ fontSize: 15, color: ramadanMode ? '#CBD5E1' : 'var(--text-muted)', maxWidth: 600 }}>
-                Flip the live switch to see how AthleOS shifts your entire meal schedule, hydration timing, and training
+                Flip the live switch to see how Spottr shifts your entire meal schedule, hydration timing, and training
                 volume automatically during Ramadan.
               </p>
             </div>
@@ -1393,7 +1407,7 @@ export const App: React.FC = () => {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && handleSmashWallet()}
               >
-                {/* Swinging 20kg AthleOS Barbell Mallet */}
+                {/* Swinging 20kg Spottr Barbell Mallet */}
                 {(smashPhase === 'idle' || smashPhase === 'striking') && (
                   <div className={`hammer-arm ${smashPhase === 'striking' ? 'smashing' : ''}`}>
                     <svg width="88" height="88" viewBox="0 0 88 88" fill="none">
@@ -1559,7 +1573,7 @@ export const App: React.FC = () => {
                   Save <strong style={{ color: '#34D399' }}>$5,880+ every year</strong> with 24/7 AI workouts, exact barcode nutrition &amp; coaching everywhere.
                 </div>
                 <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 8 }}>
-                  *Estimated launch pricing — final pricing TBA when AthleOS publishes.
+                  *Estimated launch pricing — final pricing TBA when Spottr publishes.
                 </div>
               </div>
             </div>
@@ -1637,10 +1651,10 @@ export const App: React.FC = () => {
                 <Mail size={13} /> LAUNCH NOTIFICATION LIST
               </div>
               <h2 className="section-title" style={{ color: '#FFFFFF', marginBottom: 10 }}>
-                Be First When AthleOS Launches.
+                Be First When Spottr Launches.
               </h2>
               <p style={{ fontSize: 15.5, color: '#CBD5E1', lineHeight: 1.55 }}>
-                Drop your email below to get notified the exact moment AthleOS goes live on iOS, Android, and Web —
+                Drop your email below to get notified the exact moment Spottr goes live on iOS, Android, and Web —
                 plus early-access perks for founding athletes.
               </p>
             </div>
@@ -1699,7 +1713,7 @@ export const App: React.FC = () => {
           {/* Founder Waitlist Viewer & CSV Export */}
           <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid #26324A', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
-              Zero spam. One email when AthleOS launches.
+              Zero spam. One email when Spottr launches.
             </span>
             {IS_LOCAL_DEV && (
               <div style={{ display: 'flex', gap: 8 }}>
@@ -1782,7 +1796,7 @@ export const App: React.FC = () => {
       <footer className="footer">
         <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, color: 'var(--text)' }}>
-            <Dumbbell size={16} color="var(--cobalt)" /> AthleOS — 100% AI Fitness, Nutrition &amp; Lifestyle Platform
+            <Dumbbell size={16} color="var(--cobalt)" /> Spottr — 100% AI Fitness, Nutrition &amp; Lifestyle Platform
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>

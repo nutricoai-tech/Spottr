@@ -102,7 +102,7 @@ export const ProgressScreen: React.FC<Props> = ({
         </div>
         <WeightChart points={weights} />
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-          Note: BMI misclassifies muscular athletes; AthleOS tracks 7-day trend weight, strength e1RM, and waist ratios.
+          Note: BMI misclassifies muscular athletes; Spottr tracks 7-day trend weight, strength e1RM, and waist ratios.
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import { TrainScreen } from './screens/TrainScreen';
 import { NutritionScreen } from './screens/NutritionScreen';
 import { CoachScreen } from './screens/CoachScreen';
 import { ProgressScreen } from './screens/ProgressScreen';
+import { SpottrMark } from './components/SpottrLogo';
 
 type Tab = 'home' | 'train' | 'nutrition' | 'coach' | 'progress';
 type ViewState = 'auth' | 'onboarding' | 'app';
@@ -152,25 +153,10 @@ export const App: React.FC = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
-              background: 'var(--lime)',
-              color: 'var(--lime-ink)',
-              display: 'grid',
-              placeItems: 'center',
-              fontWeight: 900,
-              fontSize: 15,
-              fontFamily: 'Space Grotesk',
-            }}
-          >
-            A
-          </div>
+          <SpottrMark size={30} rounded={9} />
           <div>
-            <div className="display-font" style={{ fontWeight: 800, fontSize: 16, lineHeight: 1 }}>
-              AthleOS
+            <div className="display-font" style={{ fontWeight: 900, fontSize: 16, lineHeight: 1, letterSpacing: '-0.02em' }}>
+              SPOTTR
             </div>
             <div style={{ fontSize: 10, color: 'var(--lime)', fontWeight: 700, letterSpacing: '0.06em' }}>
               24/7 AI COACH
@@ -205,7 +191,7 @@ export const App: React.FC = () => {
       <main style={{ flex: 1, overflowY: 'auto', paddingBottom: 24 }}>
         {loading && !dashboard ? (
           <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            Syncing AthleOS Intelligence Engine...
+            Syncing Spottr AI Coach...
           </div>
         ) : error ? (
           <div style={{ padding: 24, textAlign: 'center', color: 'var(--coral)' }}>{error}</div>

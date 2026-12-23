@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Brain, CheckCircle2, Dumbbell, Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles, User, Zap } from 'lucide-react';
 import { apiRequest, setToken } from '../services/api';
+import { SpottrMark } from '../components/SpottrLogo';
 
 interface Props {
   onAuthenticated: (needsOnboarding: boolean) => void;
@@ -87,30 +88,14 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated }) => {
       >
         {/* Top Brand Emblem */}
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              className="pulse-lime"
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #D8FF3A 0%, #9EE600 100%)',
-                color: '#070A0F',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 900,
-                fontSize: 22,
-                fontFamily: 'Space Grotesk',
-              }}
-            >
-              A
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+            <SpottrMark size={44} rounded={13} />
             <div>
-              <div className="display-font" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>
-                AthleOS
+              <div className="display-font" style={{ fontSize: 23, fontWeight: 900, lineHeight: 1, letterSpacing: '-0.03em' }}>
+                SPOTTR
               </div>
-              <div style={{ fontSize: 11, color: 'var(--lime)', fontWeight: 700, letterSpacing: '0.08em', marginTop: 2 }}>
-                24/7 AI ATHLETE OS
+              <div style={{ fontSize: 11, color: 'var(--lime)', fontWeight: 700, letterSpacing: '0.08em', marginTop: 3 }}>
+                24/7 AI GYM PARTNER
               </div>
             </div>
           </div>
@@ -226,7 +211,7 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated }) => {
           {isSignUp ? 'STEP 1 OF 2 · CREATE ACCOUNT' : 'WELCOME BACK'}
         </div>
         <h1 style={{ fontSize: 28, margin: '6px 0 6px', fontWeight: 800 }}>
-          {isSignUp ? 'Start Your AI Coaching' : 'Sign In to AthleOS'}
+          {isSignUp ? 'Start Your AI Coaching' : 'Sign In to Spottr'}
         </h1>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
           {isSignUp

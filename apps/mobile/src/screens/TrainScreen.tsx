@@ -1208,7 +1208,7 @@ export const TrainScreen: React.FC<Props> = ({
             })()}
 
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-              Enter your true <strong>1-Rep Max (1RM)</strong> in kg so AthleOS calculates exact %1RM loads for every session. Don't know your 1RM? Tap <strong>Calc</strong> to estimate it from any working set.
+              Enter your true <strong>1-Rep Max (1RM)</strong> in kg so Spottr calculates exact %1RM loads for every session. Don't know your 1RM? Tap <strong>Calc</strong> to estimate it from any working set.
             </div>
 
             {/* 4 Big Lift 1RM Inputs */}

@@ -45,12 +45,12 @@ export interface ProgramTemplate {
 const pct = (lift: BaseLift, p: number) => ({ lift, pct: p });
 
 /**
- * AthleOS Flagship 5-Program Training Suite:
+ * Spottr Flagship 5-Program Training Suite:
  * 1. Hybrid Bodybuilding & Running (7-Day)
- * 2. AthleOS Powerbuilding 5× Full-Body (5-Day, 10-Week Block)
- * 3. AthleOS Pro LPP 6-Day Hypertrophy (6-Day, 8-Week Block)
- * 4. AthleOS Upper / Lower 4-Day Aesthetic & Glute Split (4-Day, 8-Week Block)
- * 5. AthleOS Foundation 3-Day Strength & Recomp (3-Day, 8-Week Block)
+ * 2. Spottr Powerbuilding 5× Full-Body (5-Day, 10-Week Block)
+ * 3. Spottr Pro LPP 6-Day Hypertrophy (6-Day, 8-Week Block)
+ * 4. Spottr Upper / Lower 4-Day Aesthetic & Glute Split (4-Day, 8-Week Block)
+ * 5. Spottr Foundation 3-Day Strength & Recomp (3-Day, 8-Week Block)
  */
 export const PROGRAM_LIBRARY: ProgramTemplate[] = [
   {
@@ -64,7 +64,7 @@ export const PROGRAM_LIBRARY: ProgramTemplate[] = [
     daysPerWeek: 7,
     sessionMin: 60,
     blockLengthWeeks: 8,
-    lineageEn: 'AthleOS Concurrent Hybrid Architecture: 4 high-stimulus Full-Body hypertrophy days alternated with 2 Speed Runs and 1 Zone-2 Long Run',
+    lineageEn: 'Spottr Concurrent Hybrid Architecture: 4 high-stimulus Full-Body hypertrophy days alternated with 2 Speed Runs and 1 Zone-2 Long Run',
     descriptionEn:
       'Engineered for hybrid athletes who want a muscular, aesthetic physique without sacrificing running speed or aerobic endurance. High-stimulus lifting days are paired with structured speed and endurance sessions to minimize interference.',
     progressionEn:
@@ -160,7 +160,7 @@ export const PROGRAM_LIBRARY: ProgramTemplate[] = [
   },
   {
     id: 'tpl-powerbuilding-5x',
-    nameEn: 'AthleOS Powerbuilding 5× Full-Body',
+    nameEn: 'Spottr Powerbuilding 5× Full-Body',
     tagline: 'Max out Squat, Bench & Deadlift while packing on size',
     splitType: 'powerbuilding_5x',
     phase: 'strength',
@@ -247,7 +247,7 @@ export const PROGRAM_LIBRARY: ProgramTemplate[] = [
   },
   {
     id: 'tpl-pro-lpp-6',
-    nameEn: 'AthleOS Pro LPP 6-Day Hypertrophy',
+    nameEn: 'Spottr Pro LPP 6-Day Hypertrophy',
     tagline: 'High-volume Legs / Push / Pull ×2 for maximum muscle growth',
     splitType: 'lpp_6day',
     phase: 'accumulation',
@@ -360,7 +360,7 @@ export const PROGRAM_LIBRARY: ProgramTemplate[] = [
   },
   {
     id: 'tpl-upper-lower-4',
-    nameEn: 'AthleOS Upper / Lower 4-Day Aesthetic',
+    nameEn: 'Spottr Upper / Lower 4-Day Aesthetic',
     tagline: 'The #1 balanced 4-day split for muscle, glutes & recovery',
     splitType: 'upper_lower_4',
     phase: 'accumulation',
@@ -437,7 +437,7 @@ export const PROGRAM_LIBRARY: ProgramTemplate[] = [
   },
   {
     id: 'tpl-foundation-3',
-    nameEn: 'AthleOS Foundation 3-Day Strength & Recomp',
+    nameEn: 'Spottr Foundation 3-Day Strength & Recomp',
     tagline: 'Best starter & fat-loss program for 3 days/week',
     splitType: 'full_body_3',
     phase: 'accumulation',

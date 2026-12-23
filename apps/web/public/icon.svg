@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="spottr-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131A2C" />
+      <stop offset="100%" stop-color="#06080D" />
+    </linearGradient>
+    <linearGradient id="spottr-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#spottr-bg)" />
+  <g transform="scale(4.26667)">
+    <path d="M88 26 C64 20 34 26 28 45 C24 58 36 65 56 67 C43 60 40 53 44 47 C50 38 70 38 84 41 Z" fill="#FFFFFF" />
+    <path d="M32 94 C56 100 86 94 92 75 C96 62 84 55 64 53 C77 60 80 67 76 73 C70 82 50 82 36 79 Z" fill="url(#spottr-blue)" />
+  </g>
+</svg>

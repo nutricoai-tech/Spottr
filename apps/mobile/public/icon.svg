@@ -1,16 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0A0C10" />
-      <stop offset="100%" stop-color="#141A29" />
+    <linearGradient id="spottr-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131A2C" />
+      <stop offset="100%" stop-color="#06080D" />
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3B82F6" />
-      <stop offset="100%" stop-color="#1D4ED8" />
+    <linearGradient id="spottr-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)" />
-  <rect x="28" y="28" width="456" height="456" rx="94" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6" />
-  <path d="M256 96 L396 404 L334 404 L302 332 L210 332 L178 404 L116 404 Z M256 188 L228 276 L284 276 Z" fill="#FFFFFF" />
-  <rect x="196" y="356" width="120" height="22" rx="11" fill="url(#accent)" />
+  <rect width="512" height="512" rx="116" fill="url(#spottr-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6" />
+  <g transform="scale(4.26667)">
+    <path d="M88 26 C64 20 34 26 28 45 C24 58 36 65 56 67 C43 60 40 53 44 47 C50 38 70 38 84 41 Z" fill="#FFFFFF" />
+    <path d="M32 94 C56 100 86 94 92 75 C96 62 84 55 64 53 C77 60 80 67 76 73 C70 82 50 82 36 79 Z" fill="url(#spottr-blue)" />
+  </g>
 </svg>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'athleos-pwa-v2';
+const CACHE_NAME = 'spottr-pwa-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
