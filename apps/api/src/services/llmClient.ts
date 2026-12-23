@@ -33,6 +33,16 @@ export function getActiveLlmConfig(): ActiveLlmConfig | null {
     };
   }
 
+  // Prioritize Anthropic Claude for 24/7 human-like AI Coach chat when configured
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (anthropicKey) {
+    return {
+      provider: 'anthropic',
+      apiKey: anthropicKey,
+      model: process.env.AI_REASONING_MODEL?.trim() || 'claude-sonnet-4-20250514',
+    };
+  }
+
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   if (openaiKey) {
     return {
@@ -40,15 +50,6 @@ export function getActiveLlmConfig(): ActiveLlmConfig | null {
       apiKey: openaiKey,
       baseUrl: 'https://api.openai.com/v1',
       model: process.env.AI_FAST_MODEL?.trim() || 'gpt-4o-mini',
-    };
-  }
-
-  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (anthropicKey) {
-    return {
-      provider: 'anthropic',
-      apiKey: anthropicKey,
-      model: process.env.AI_REASONING_MODEL?.trim() || 'claude-3-5-haiku-latest',
     };
   }
 
