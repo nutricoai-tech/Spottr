@@ -58,7 +58,7 @@ export function getActiveLlmConfig(): ActiveLlmConfig | null {
     return {
       provider: 'gemini',
       apiKey: geminiKey,
-      model: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest',
     };
   }
 
@@ -75,6 +75,9 @@ function estimateCostUsd(provider: LlmProviderName, inputTokens: number, outputT
   const r = rates[provider];
   return Number((((inputTokens * r.inPer1M) + (outputTokens * r.outPer1M)) / 1_000_000).toFixed(6));
 }
+
+// Remember the last known-good Gemini model across requests so we hit it in 1 fast call
+let cachedWorkingGeminiModel: string | null = null;
 
 export async function generateLiveLlmReply(params: {
   systemPrompt: string;
@@ -192,7 +195,15 @@ export async function generateLiveLlmReply(params: {
       { role: 'user', parts: [{ text: userMessage }] },
     ];
     const candidateModels = Array.from(
-      new Set([config.model, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.0-flash']),
+      new Set(
+        [
+          cachedWorkingGeminiModel,
+          config.model,
+          'gemini-flash-latest',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+        ].filter((m): m is string => Boolean(m)),
+      ),
     );
 
     const callGeminiModel = async (modelName: string) => {
@@ -242,6 +253,7 @@ export async function generateLiveLlmReply(params: {
         throw new Error(`gemini (${cleanModel}) returned empty content`);
       }
 
+      cachedWorkingGeminiModel = cleanModel;
       const inputTokens = Number(data?.usageMetadata?.promptTokenCount ?? 0);
       const outputTokens = Number(data?.usageMetadata?.candidatesTokenCount ?? 0);
       return {
