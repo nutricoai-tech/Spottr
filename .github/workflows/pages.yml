@@ -30,9 +30,9 @@ jobs:
         uses: actions/configure-pages@v5
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @athleos/web build
-      - name: Build Mobile PWA (wired to live API when VITE_API_URL variable is set)
+      - name: Build Mobile PWA (wired to live Render Cloud API + Gemini 2.5 Flash)
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://athleos-api.onrender.com' }}
         run: pnpm --filter @athleos/mobile build
       - name: Assemble combined Pages bundle (Website at /, Mobile App at /app/)
         run: |
