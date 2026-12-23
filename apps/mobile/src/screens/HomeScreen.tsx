@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import {
   Activity,
   ArrowRight,
+  Check,
   ChevronRight,
   Flame,
   Gift,
   Moon,
   Play,
+  SlidersHorizontal,
   Timer,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { CelebrationModal } from '../components/Visuals';
 import { CoachAvatar } from '../components/CoachAvatar';
@@ -36,10 +39,19 @@ export const HomeScreen: React.FC<Props> = ({
   const [celebration, setCelebration] = useState<{ title: string; subtitle: string; badge: string } | null>(null);
   const [claiming, setClaiming] = useState(false);
 
+  // 10-second Morning Check-In modal state
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [sleepHours, setSleepHours] = useState<number>(7.5);
+  const [energy, setEnergy] = useState<number>(4);
+  const [soreness, setSoreness] = useState<number>(2);
+  const [steps, setSteps] = useState<string>('7500');
+  const [savingCheckIn, setSavingCheckIn] = useState(false);
+  const [checkInToast, setCheckInToast] = useState('');
+
   const readiness = dashboard?.readiness;
   const targets = dashboard?.targets;
   const consumed = dashboard?.consumed ?? { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
-  const workout = dashboard?.todaysWorkout;
+  const workout = dashboard?.todaysWorkout ?? dashboard?.todayWorkout;
   const nextMeal = dashboard?.nextMeal;
   const ramadan = Boolean(dashboard?.user?.ramadanModeEnabled);
   const rewards = dashboard?.rewards ?? {
@@ -57,9 +69,44 @@ export const HomeScreen: React.FC<Props> = ({
   const proTarget = targets?.proteinG ?? 165;
   const kcalPct = Math.min(100, Math.round((consumed.kcal / kcalTarget) * 100));
   const proPct = Math.min(100, Math.round((consumed.proteinG / proTarget) * 100));
-  const readinessScore = readiness?.score ?? 86;
+  const readinessScore = readiness?.readinessScore ?? readiness?.score ?? 86;
   const readinessColor =
     readinessScore >= 75 ? '#10B981' : readinessScore >= 55 ? '#F59E0B' : '#EF4444';
+
+  const openCheckIn = () => {
+    if (readiness?.sleepMinutes) setSleepHours(Math.round((readiness.sleepMinutes / 60) * 2) / 2);
+    if (readiness?.subjectiveEnergy) setEnergy(readiness.subjectiveEnergy);
+    if (readiness?.subjectiveSoreness) setSoreness(readiness.subjectiveSoreness);
+    if (readiness?.steps) setSteps(String(readiness.steps));
+    setCheckInOpen(true);
+  };
+
+  const submitMorningCheckIn = async () => {
+    setSavingCheckIn(true);
+    try {
+      // Derive realistic HRV & resting HR from subjective check-in when no wearable is paired
+      const derivedHrv = Math.max(25, Math.min(95, Math.round(32 + sleepHours * 4.5 + energy * 4 - soreness * 3.5)));
+      const derivedRhr = Math.max(46, Math.min(82, Math.round(74 - sleepHours * 1.6 - energy * 1.4 + soreness * 1.5)));
+      const res = await apiRequest<{ readiness: { readinessScore: number; band: string } }>('/v1/recovery/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          source: 'manual',
+          sleepMinutes: Math.round(sleepHours * 60),
+          restingHr: derivedRhr,
+          hrvMs: derivedHrv,
+          steps: Math.max(0, Math.min(80000, Number(steps) || 0)),
+          subjectiveEnergy: energy,
+          subjectiveSoreness: soreness,
+        }),
+      });
+      setCheckInOpen(false);
+      setCheckInToast(`Readiness updated to ${res.readiness?.readinessScore ?? readinessScore}% — Coach ${dashboard?.user?.coachName ?? 'Marcus'} synced!`);
+      setTimeout(() => setCheckInToast(''), 4000);
+      onRefresh();
+    } finally {
+      setSavingCheckIn(false);
+    }
+  };
 
   const claimReward = async (rewardType: 'refeed_250' | 'cheat_meal_pass') => {
     setClaiming(true);
@@ -102,6 +149,14 @@ export const HomeScreen: React.FC<Props> = ({
           </h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="chip"
+            onClick={openCheckIn}
+            style={{ padding: '6px 10px', fontSize: 11.5 }}
+          >
+            <SlidersHorizontal size={12} /> Check-In
+          </button>
           <span
             className="tabular"
             style={{
@@ -135,6 +190,23 @@ export const HomeScreen: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      {checkInToast && (
+        <div
+          className="pop-burst"
+          style={{
+            padding: '10px 13px',
+            borderRadius: 14,
+            background: 'rgba(16,185,129,0.14)',
+            border: '1px solid rgba(16,185,129,0.4)',
+            color: '#10B981',
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          {checkInToast}
+        </div>
+      )}
 
       {/* 2. Full-Bleed Visual Today's Workout Hero */}
       <div className="photo-hero stagger-1">
@@ -199,11 +271,11 @@ export const HomeScreen: React.FC<Props> = ({
 
       {/* 3. Clean 3-Metric Daily Insights Row */}
       <div className="stagger-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-        {/* Readiness */}
+        {/* Readiness — tap to log 10-second Morning Check-In */}
         <button
           type="button"
           className="card card-interactive"
-          onClick={() => onNavigate('progress')}
+          onClick={openCheckIn}
           style={{ textAlign: 'left', padding: 13, cursor: 'pointer' }}
         >
           <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>Readiness</div>
@@ -211,7 +283,8 @@ export const HomeScreen: React.FC<Props> = ({
             {readinessScore}
             <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.75 }}>%</span>
           </div>
-          <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 8, overflow: 'hidden' }}>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>Tap to check in</div>
+          <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 6, overflow: 'hidden' }}>
             <div style={{ width: `${readinessScore}%`, height: '100%', background: readinessColor, borderRadius: 99 }} />
           </div>
         </button>
@@ -386,6 +459,135 @@ export const HomeScreen: React.FC<Props> = ({
           </button>
         ) : null}
       </div>
+      {/* 10-Second Morning Check-In Modal */}
+      {checkInOpen && (
+        <div
+          onClick={() => setCheckInOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.72)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            zIndex: 60,
+          }}
+        >
+          <div
+            className="card pop-burst"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              margin: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--blue)', letterSpacing: '0.06em' }}>
+                  10-SECOND MORNING CHECK-IN
+                </div>
+                <strong style={{ fontSize: 17 }}>How does your body feel today?</strong>
+              </div>
+              <button className="btn btn-ghost" style={{ padding: 6 }} onClick={() => setCheckInOpen(false)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Sleep Slider */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                <span>Sleep Last Night</span>
+                <span className="tabular" style={{ color: 'var(--blue)' }}>{sleepHours.toFixed(1)} hrs</span>
+              </div>
+              <input
+                type="range"
+                min={4}
+                max={10}
+                step={0.5}
+                value={sleepHours}
+                onChange={(e) => setSleepHours(Number(e.target.value))}
+                style={{ width: '100%', accentColor: 'var(--lime)' }}
+              />
+            </div>
+
+            {/* Energy Level */}
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Energy &amp; Mental Drive</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                {[
+                  [1, 'Low'],
+                  [2, 'Tired'],
+                  [3, 'Okay'],
+                  [4, 'Good'],
+                  [5, 'Peak'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={String(val)}
+                    type="button"
+                    className={`chip ${energy === val ? 'active' : ''}`}
+                    style={{ justifyContent: 'center', padding: '8px 4px', fontSize: 11 }}
+                    onClick={() => setEnergy(Number(val))}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Muscle Soreness */}
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Muscle Soreness</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                {[
+                  [1, 'Fresh'],
+                  [2, 'Mild'],
+                  [3, 'Sore'],
+                  [4, 'Heavy'],
+                  [5, 'Wrecked'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={String(val)}
+                    type="button"
+                    className={`chip ${soreness === val ? 'active' : ''}`}
+                    style={{ justifyContent: 'center', padding: '8px 4px', fontSize: 11 }}
+                    onClick={() => setSoreness(Number(val))}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Steps */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>Steps (Yesterday / Today)</span>
+              <input
+                className="input tabular"
+                type="number"
+                min={0}
+                max={60000}
+                step={500}
+                value={steps}
+                onChange={(e) => setSteps(e.target.value)}
+                style={{ width: 120, padding: '7px 10px', fontSize: 13 }}
+              />
+            </div>
+
+            <button
+              className="btn btn-lime"
+              style={{ width: '100%', padding: 13, fontSize: 14 }}
+              disabled={savingCheckIn}
+              onClick={submitMorningCheckIn}
+            >
+              <Check size={15} /> {savingCheckIn ? 'Updating Readiness...' : 'Save Morning Check-In'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
