@@ -5,7 +5,7 @@ services:
     plan: free
     region: frankfurt
     healthCheckPath: /health
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @athleos/shared build
+    buildCommand: pnpm install --prod=false --no-frozen-lockfile --filter @athleos/api...
     startCommand: pnpm --filter @athleos/api start
     envVars:
       - key: NODE_VERSION
