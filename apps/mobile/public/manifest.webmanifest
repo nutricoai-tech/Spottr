@@ -1,0 +1,19 @@
+{
+  "name": "AthleOS — 24/7 AI Fitness & Nutrition Coach",
+  "short_name": "AthleOS",
+  "description": "24/7 AI-powered training, 1RM-calibrated programs, precision Halal/GCC nutrition, and recovery coaching.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0C10",
+  "theme_color": "#0A0C10",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

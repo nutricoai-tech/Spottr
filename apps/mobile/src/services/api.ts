@@ -1,11 +1,12 @@
 import type { WorkoutSession } from '@athleos/shared';
 import { handleLocalDemoApi } from './localDemoApi';
 
-const BASE = '';
+const BASE = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'athleos_jwt';
 const OFFLINE_QUEUE_KEY = 'athleos_offline_workout_queue';
 
 function isStaticPublicHost(): boolean {
+  if (BASE) return false;
   if (typeof window === 'undefined') return false;
   const h = window.location.hostname;
   return (

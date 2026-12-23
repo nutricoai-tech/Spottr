@@ -30,7 +30,10 @@ jobs:
         uses: actions/configure-pages@v5
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @athleos/web build
-      - run: pnpm --filter @athleos/mobile build
+      - name: Build Mobile PWA (wired to live API when VITE_API_URL variable is set)
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: pnpm --filter @athleos/mobile build
       - name: Assemble combined Pages bundle (Website at /, Mobile App at /app/)
         run: |
           mkdir -p pages-dist/app
