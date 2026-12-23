@@ -38,6 +38,7 @@ import {
 import { AthleosStore, hashPassword, type StoredUser, type WeightMeasurement } from './db/store.js';
 import { requireAdmin, requireAuth, signToken } from './middleware/auth.js';
 import { handleCoachPrompt } from './services/coachService.js';
+import { getActiveLlmConfig } from './services/llmClient.js';
 
 export function buildServer(options: { dbPath?: string } = {}) {
   const app = Fastify({ logger: false });
@@ -45,13 +46,19 @@ export function buildServer(options: { dbPath?: string } = {}) {
 
   app.register(cors, { origin: true, credentials: true });
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    service: 'athleos-api',
-    region: process.env.AWS_REGION || 'me-central-1',
-    coachingModel: '100%-ai-zero-human-pts',
-    timestamp: new Date().toISOString(),
-  }));
+  app.get('/health', async () => {
+    const llm = getActiveLlmConfig();
+    return {
+      status: 'ok',
+      service: 'athleos-api',
+      region: process.env.AWS_REGION || 'me-central-1',
+      coachingModel: '100%-ai-zero-human-pts',
+      llm: llm
+        ? { mode: 'live', provider: llm.provider, model: llm.model }
+        : { mode: 'local-fallback', provider: 'none', model: 'athleos-grounded-v1' },
+      timestamp: new Date().toISOString(),
+    };
+  });
 
   // =========================
   // 1. AUTH & PREFERENCES

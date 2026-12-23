@@ -12,6 +12,101 @@ import {
   type Locale,
 } from '@athleos/shared';
 import type { AthleosStore, SafetyEscalationEntry } from '../db/store.js';
+import { generateLiveLlmReply } from './llmClient.js';
+
+const PERSONALITY_PROMPTS: Record<CoachPersonality, string> = {
+  drill_sergeant:
+    'Voice: No-excuses Drill Sergeant. Direct, commanding, punchy, high accountability, zero coddling — still respectful and genuinely invested in the athlete winning.',
+  high_energy:
+    'Voice: High-Energy Hype Coach. Infectious enthusiasm, upbeat, celebratory, motivating, like a championship training partner.',
+  supportive:
+    'Voice: Warm Supportive Mentor. Empathetic, encouraging, practical, helps the athlete adapt without guilt while keeping momentum.',
+  strict:
+    'Voice: Strict Competition Coach. Disciplined, concise, structured, focused on execution, tempo, RIR, and hitting macro targets cleanly.',
+  technical:
+    'Voice: Evidence-Based Sports Scientist. Analytical, precise, explains stimulus-to-fatigue ratio, progressive overload, protein synthesis, and biomechanics clearly.',
+  calm:
+    'Voice: Calm Mindful Coach. Grounded, steady, focused on longevity, controlled reps, breathing, and sustainable consistency.',
+};
+
+function buildCoachSystemPrompt(params: {
+  coachName: string;
+  personality: CoachPersonality;
+  locale: Locale;
+  athleteName: string;
+  goal: string;
+  weightKg: number;
+  injuries: string[];
+  allergies: string[];
+  halalOnly: boolean;
+  ramadanMode: boolean;
+  programName: string;
+  todayWorkoutSummary: string;
+  calTarget: number;
+  proTarget: number;
+  loggedKcal: number;
+  loggedProtein: number;
+  readyScore: number;
+  sleepHrs: string;
+  memories: CoachMemory[];
+  proposal: CoachActionProposal | null;
+}): string {
+  const {
+    coachName,
+    personality,
+    locale,
+    athleteName,
+    goal,
+    weightKg,
+    injuries,
+    allergies,
+    halalOnly,
+    ramadanMode,
+    programName,
+    todayWorkoutSummary,
+    calTarget,
+    proTarget,
+    loggedKcal,
+    loggedProtein,
+    readyScore,
+    sleepHrs,
+    memories,
+    proposal,
+  } = params;
+
+  const memoryLines = memories.length
+    ? memories.map((m) => `- [${m.category}] ${m.factText}`).join('\n')
+    : '- None saved yet';
+
+  const proposalNote = proposal
+    ? `\nACTIVE ACTION CARD ATTACHED TO THIS REPLY:\n- Title: ${proposal.titleEn}\n- Change: ${proposal.currentStateSummary} -> ${proposal.proposedStateSummary}\n- Why: ${proposal.explanationEn}\nTell the athlete clearly in your voice to tap Approve on the card below to apply this change.`
+    : '';
+
+  return [
+    `You are ${coachName}, a 24/7 AI fitness, nutrition, and recovery coach inside AthleOS (100% AI coach — never pretend to be a human personal trainer or medical doctor).`,
+    PERSONALITY_PROMPTS[personality],
+    `Language: Reply in ${locale === 'ar' ? 'natural Arabic (with GCC-friendly phrasing)' : 'clear, natural English'}.`,
+    'Response style: Keep replies concise (2–4 short sentences or tight bullets), practical, human-sounding, and grounded ONLY in the athlete data below. Never invent stats or medical diagnoses.',
+    '',
+    'ATHLETE LIVE CONTEXT:',
+    `- Name: ${athleteName}`,
+    `- Primary Goal: ${goal} | Current Weight: ${weightKg} kg`,
+    `- Injuries / Exclusions: ${injuries.length ? injuries.join(', ') : 'None'}`,
+    `- Allergies: ${allergies.length ? allergies.join(', ') : 'None'}`,
+    `- Dietary Rules: ${halalOnly ? 'Strict Halal' : 'Standard'}${ramadanMode ? ' | Ramadan Fasting Mode ACTIVE (Suhoor/Iftar timing)' : ''}`,
+    `- Active Program: ${programName}`,
+    `- Today's Session: ${todayWorkoutSummary}`,
+    `- Daily Targets: ${calTarget} kcal | ${proTarget}g protein`,
+    `- Logged Today: ${Math.round(loggedKcal)} kcal | ${Math.round(loggedProtein)}g protein (Remaining: ${Math.max(0, Math.round(calTarget - loggedKcal))} kcal, ${Math.max(0, Math.round(proTarget - loggedProtein))}g protein)`,
+    `- Recovery Today: Readiness ${readyScore}/100 | Sleep ${sleepHrs}h`,
+    '',
+    'SAVED COACH MEMORIES:',
+    memoryLines,
+    proposalNote,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 function applyPersonalityPrefix(personality: CoachPersonality, locale: Locale, athleteName: string): string {
   const en: Record<CoachPersonality, string> = {
@@ -127,6 +222,21 @@ export async function handleCoachPrompt(params: {
   const exercises = store.list<Exercise>('exercises');
   const today = new Date().toISOString().slice(0, 10);
   const readiness = store.getById<any>('recovery_metrics', `rec-${userId}-${today}`);
+  const todayMealLogs = store
+    .list<any>('meal_logs', userId)
+    .filter((m) => String(m.loggedAt ?? '').slice(0, 10) === today);
+  const loggedKcal = todayMealLogs.reduce((sum, m) => sum + Number(m.kcal ?? 0), 0);
+  const loggedProtein = todayMealLogs.reduce((sum, m) => sum + Number(m.proteinG ?? 0), 0);
+
+  // Capture recent conversation history BEFORE inserting current user message
+  const recentHistory = store
+    .list<CoachMessage>('coach_messages', userId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-10)
+    .map((m) => ({
+      role: m.role as 'user' | 'assistant',
+      content: m.content,
+    }));
 
   // Save user message
   store.upsert<CoachMessage>(
@@ -324,13 +434,58 @@ export async function handleCoachPrompt(params: {
       locale === 'ar'
         ? `${prefix}تم — وافق أدناه لحفظ هذا التفضيل في ذاكرة المدرب.`
         : `${prefix}Got it — approve below and I’ll save that to your editable Coach Memory.`;
-  } else {
-    // Grounded contextual coaching response citing real user data
-    const sleepHrs = readiness ? (readiness.sleepMinutes / 60).toFixed(1) : '7.5';
-    const readyScore = readiness?.readinessScore ?? 82;
-    const calTarget = targets?.caloriesKcal ?? 2800;
-    const proTarget = targets?.proteinG ?? 165;
-    replyContent =
+  }
+
+  const sleepHrs = readiness ? (readiness.sleepMinutes / 60).toFixed(1) : '7.5';
+  const readyScore = readiness?.readinessScore ?? 82;
+  const calTarget = targets?.caloriesKcal ?? 2800;
+  const proTarget = targets?.proteinG ?? 165;
+  const todayDay = program?.days?.[0];
+  const todayWorkoutSummary = todayDay
+    ? `${todayDay.titleEn} (${todayDay.exercises.length} exercises, ~${todayDay.targetDurationMin} min)`
+    : 'Rest / Active Recovery';
+
+  // 3. LIVE LLM BRAIN (OpenAI / Anthropic / Gemini / OpenAI-compatible) with automatic grounded fallback
+  const systemPrompt = buildCoachSystemPrompt({
+    coachName,
+    personality,
+    locale,
+    athleteName,
+    goal: profile?.primaryGoal ?? 'powerbuilding',
+    weightKg: profile?.currentWeightKg ?? 82,
+    injuries: profile?.injuries ?? [],
+    allergies: profile?.allergies ?? [],
+    halalOnly: profile?.dietType === 'halal',
+    ramadanMode: Boolean((mealPlan as any)?.ramadanMode),
+    programName: program?.nameEn ?? 'PHUL Powerbuilding',
+    todayWorkoutSummary,
+    calTarget,
+    proTarget,
+    loggedKcal,
+    loggedProtein,
+    readyScore,
+    sleepHrs,
+    memories,
+    proposal,
+  });
+
+  const llmResult = await generateLiveLlmReply({
+    systemPrompt,
+    history: recentHistory,
+    userMessage: message,
+  });
+
+  let finalReply = replyContent;
+  let modelUsed = 'athleos-grounded-v1';
+  let requestCostUsd = 0;
+
+  if (llmResult?.content) {
+    finalReply = llmResult.content;
+    modelUsed = `${llmResult.provider}:${llmResult.model}`;
+    requestCostUsd = llmResult.estimatedCostUsd;
+  } else if (!finalReply) {
+    // Grounded contextual fallback when no LLM API key is configured
+    finalReply =
       locale === 'ar'
         ? `${prefix}بناءً على بياناتك الفعلية اليوم: جاهزيتك ${readyScore}/100 (نوم ${sleepHrs} ساعات)، هدفك اليومي ${calTarget} سعرة و${proTarget} جم بروتين، وبرنامجك الحالي (${program?.nameAr ?? 'تدريب القوة'}). أخبرني إذا كنت تريد اختصار التمرين، تبديل جهاز مشغول، أو خيار مطعم مطابق للماكروز.`
         : humanConversationalReply({
@@ -351,18 +506,18 @@ export async function handleCoachPrompt(params: {
   const elapsed = Math.max(40, Date.now() - started);
   cfg.aiTelemetry.totalRequests += 1;
   cfg.aiTelemetry.avgLatencyMs = Math.round((cfg.aiTelemetry.avgLatencyMs * 9 + elapsed) / 10);
-  cfg.aiTelemetry.estimatedCostUsd = Number((cfg.aiTelemetry.estimatedCostUsd + 0.0012).toFixed(4));
+  cfg.aiTelemetry.estimatedCostUsd = Number((cfg.aiTelemetry.estimatedCostUsd + requestCostUsd).toFixed(6));
   store.saveAdminConfig(cfg);
 
   const assistantMsg: CoachMessage = {
     id: `msg-${crypto.randomUUID()}`,
     userId,
     role: 'assistant',
-    content: replyContent,
+    content: finalReply,
     personality,
     safetyTriggered: false,
     proposal,
-    modelUsed: process.env.OPENAI_API_KEY ? process.env.AI_FAST_MODEL || 'gpt-4o-mini' : 'athleos-grounded-v1',
+    modelUsed,
     createdAt: new Date().toISOString(),
   };
   return store.upsert('coach_messages', assistantMsg, userId);
