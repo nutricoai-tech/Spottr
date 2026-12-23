@@ -229,6 +229,7 @@ export const App: React.FC = () => {
               <TrainScreen
                 userId={dashboard?.user?.id || 'user-demo-athlete'}
                 program={program}
+                profile={dashboard?.profile}
                 offlineMode={offlineMode}
                 onToggleOffline={() => setOfflineMode((o) => !o)}
                 onSyncComplete={loadAll}

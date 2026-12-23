@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
+  Calculator,
   Check,
   CloudUpload,
   Dumbbell,
@@ -10,6 +12,8 @@ import {
   Library,
   Play,
   RefreshCw,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Timer,
   Trophy,
@@ -18,6 +22,7 @@ import {
   Wifi,
   WifiOff,
   Wind,
+  X,
 } from 'lucide-react';
 import {
   getVoiceCoachEnabled,
@@ -31,8 +36,12 @@ import {
   SEED_EXERCISES,
   calculateEstimated1Rm,
   findBiomechanicalSubstitute,
+  recommendProgramsForAthlete,
   shortenWorkout,
+  type AthleteProfile,
+  type PrimaryGoal,
   type ProgramDay,
+  type ProgramRecommendation,
   type ProgramTemplate,
   type WorkoutSession,
   type WorkoutSet,
@@ -44,17 +53,27 @@ import { buildWorkoutAZPlan } from '../data/workoutPhases';
 interface Props {
   userId: string;
   program: any;
+  profile?: Partial<AthleteProfile> | null;
   offlineMode: boolean;
   onToggleOffline: () => void;
   onSyncComplete: () => void;
   autoStartShortened?: boolean;
 }
 
+const INJURY_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: 'lower_back_pain', label: 'Lower Back' },
+  { id: 'knee_pain', label: 'Knees' },
+  { id: 'shoulder_impingement', label: 'Shoulders' },
+  { id: 'wrist_pain', label: 'Wrists' },
+  { id: 'elbow_pain', label: 'Elbows' },
+];
+
 type SessionPhase = 'warmup' | 'lifts' | 'mobility' | 'cardio' | 'cooldown';
 
 export const TrainScreen: React.FC<Props> = ({
   userId,
   program,
+  profile,
   offlineMode,
   onToggleOffline,
   onSyncComplete,
@@ -78,6 +97,48 @@ export const TrainScreen: React.FC<Props> = ({
   const [prBanner, setPrBanner] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [switchingId, setSwitchingId] = useState<string>('');
+
+  // 1RM & Athlete Calibration modal state
+  const [calibratingTpl, setCalibratingTpl] = useState<ProgramTemplate | null>(null);
+  const [calSquat, setCalSquat] = useState<string>('');
+  const [calBench, setCalBench] = useState<string>('');
+  const [calDeadlift, setCalDeadlift] = useState<string>('');
+  const [calOhp, setCalOhp] = useState<string>('');
+  const [calBodyWeight, setCalBodyWeight] = useState<string>('80');
+  const [calGoal, setCalGoal] = useState<PrimaryGoal>('powerbuilding');
+  const [calLevel, setCalLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
+  const [calDays, setCalDays] = useState<number>(4);
+  const [calInjuries, setCalInjuries] = useState<string[]>([]);
+  const [calcTarget, setCalcTarget] = useState<'squat' | 'bench' | 'deadlift' | 'ohp' | null>(null);
+  const [calcWeight, setCalcWeight] = useState<string>('80');
+  const [calcReps, setCalcReps] = useState<string>('5');
+
+  const recommendations = useMemo<ProgramRecommendation[]>(
+    () => recommendProgramsForAthlete(profile),
+    [profile],
+  );
+  const topRecommended = recommendations.filter((r) => !r.cautionEn).slice(0, 2);
+
+  const openCalibrationFor = (tpl: ProgramTemplate) => {
+    const bw = profile?.currentWeightKg && profile.currentWeightKg > 35 ? profile.currentWeightKg : 80;
+    const lvl = profile?.experienceLevel ?? 'intermediate';
+    setCalBodyWeight(String(bw));
+    setCalGoal(profile?.primaryGoal ?? 'powerbuilding');
+    setCalLevel(lvl);
+    setCalDays(profile?.trainingDaysPerWeek ?? tpl.daysPerWeek);
+    setCalInjuries(Array.isArray(profile?.injuries) ? [...profile.injuries] : []);
+    setCalSquat(String(profile?.knownLiftsKg?.squat ?? Math.round(bw * (lvl === 'beginner' ? 0.75 : lvl === 'advanced' ? 1.65 : 1.3))));
+    setCalBench(String(profile?.knownLiftsKg?.bench ?? Math.round(bw * (lvl === 'beginner' ? 0.55 : lvl === 'advanced' ? 1.25 : 0.95))));
+    setCalDeadlift(String(profile?.knownLiftsKg?.deadlift ?? Math.round(bw * (lvl === 'beginner' ? 0.95 : lvl === 'advanced' ? 2.0 : 1.6))));
+    setCalOhp(
+      String(
+        profile?.knownLiftsKg?.overheadPress ??
+          Math.round((profile?.knownLiftsKg?.bench ?? bw * 0.95) * 0.62),
+      ),
+    );
+    setCalcTarget(null);
+    setCalibratingTpl(tpl);
+  };
 
   const azPlan = useMemo(() => (activeDay ? buildWorkoutAZPlan(activeDay) : null), [activeDay]);
 
@@ -191,14 +252,31 @@ export const TrainScreen: React.FC<Props> = ({
     setToast(`Swapped to ${sub.nameEn} (biomechanically matched)`);
   };
 
-  const selectTrustedProgram = async (tpl: ProgramTemplate) => {
+  const confirmCalibratedProgram = async () => {
+    if (!calibratingTpl) return;
+    const tpl = calibratingTpl;
+    const squat = Math.max(20, Number(calSquat) || 100);
+    const bench = Math.max(20, Number(calBench) || 75);
+    const deadlift = Math.max(20, Number(calDeadlift) || 125);
+    const overheadPress = Math.max(15, Number(calOhp) || 50);
+    const currentWeightKg = Math.max(35, Number(calBodyWeight) || 80);
+
     setSwitchingId(tpl.id);
     try {
       await apiRequest('/v1/programs/select', {
         method: 'POST',
-        body: JSON.stringify({ templateId: tpl.id }),
+        body: JSON.stringify({
+          templateId: tpl.id,
+          knownLiftsKg: { squat, bench, deadlift, overheadPress },
+          currentWeightKg,
+          primaryGoal: calGoal,
+          experienceLevel: calLevel,
+          trainingDaysPerWeek: calDays,
+          injuries: calInjuries,
+        }),
       });
-      setToast(`Activated "${tpl.nameEn}" with your calibrated working weights.`);
+      setCalibratingTpl(null);
+      setToast(`Calibrated "${tpl.nameEn}" to your exact 1RMs (S:${squat} · B:${bench} · D:${deadlift} · OHP:${overheadPress} kg).`);
       setSubTab('program');
       onSyncComplete();
     } finally {
@@ -734,13 +812,25 @@ export const TrainScreen: React.FC<Props> = ({
 
           {subTab === 'program' && (
             <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 11, color: 'var(--lime)', fontWeight: 800, letterSpacing: '0.06em' }}>
                   ACTIVE TRUSTED PROGRAM · A-TO-Z FLOW
                 </span>
-                <button className="chip" style={{ padding: '4px 9px', fontSize: 11 }} onClick={() => setSubTab('library')}>
-                  <Library size={11} /> Switch Split
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className="chip active"
+                    style={{ padding: '4px 9px', fontSize: 11 }}
+                    onClick={() => {
+                      const activeTpl = PROGRAM_LIBRARY.find((t) => t.nameEn === program?.nameEn) ?? PROGRAM_LIBRARY[0];
+                      openCalibrationFor(activeTpl);
+                    }}
+                  >
+                    <SlidersHorizontal size={11} /> 1RM &amp; Calibration
+                  </button>
+                  <button className="chip" style={{ padding: '4px 9px', fontSize: 11 }} onClick={() => setSubTab('library')}>
+                    <Library size={11} /> Switch Split
+                  </button>
+                </div>
               </div>
               <h2 style={{ margin: '6px 0 4px', fontSize: 19 }}>{program?.nameEn}</h2>
               <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -784,29 +874,129 @@ export const TrainScreen: React.FC<Props> = ({
 
           {subTab === 'library' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Proven, evidence-based strength &amp; hypertrophy splits — every day auto-includes Warm-Up, Mobility, Cardio &amp; Stretching.
+              {/* AI Coach Smart Recommendation Card */}
+              <div
+                className="card"
+                style={{
+                  background: 'linear-gradient(135deg, rgba(29,78,216,0.16), rgba(16,185,129,0.08))',
+                  borderColor: 'rgba(59,130,246,0.4)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: '#60A5FA', letterSpacing: '0.05em' }}>
+                  <ShieldCheck size={14} /> AI COACH RECOMMENDED FOR YOU
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, lineHeight: 1.45 }}>
+                  Based on your{' '}
+                  <strong>{(profile?.primaryGoal ?? 'powerbuilding').replace('_', ' ')}</strong> goal,{' '}
+                  <strong>{profile?.experienceLevel ?? 'intermediate'}</strong> level,{' '}
+                  <strong>{profile?.currentWeightKg ?? 80} kg</strong> bodyweight, and{' '}
+                  <strong>{profile?.trainingDaysPerWeek ?? 4} days/wk</strong> schedule, we recommend:
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                  {topRecommended.map((rec, i) => (
+                    <div
+                      key={rec.template.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '8px 10px',
+                        borderRadius: 11,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 800 }}>
+                          #{i + 1} {rec.template.nameEn}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          {rec.matchScore}% match · {rec.reasons[0]}
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-lime"
+                        style={{ padding: '6px 10px', fontSize: 11, whiteSpace: 'nowrap' }}
+                        onClick={() => openCalibrationFor(rec.template)}
+                      >
+                        Enter 1RMs
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
-              {PROGRAM_LIBRARY.map((tpl) => {
+
+              {recommendations.map((rec) => {
+                const tpl = rec.template;
                 const isActive = program?.nameEn === tpl.nameEn;
                 return (
-                  <div key={tpl.id} className={isActive ? 'card card-hero' : 'card card-interactive'}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div
+                    key={tpl.id}
+                    className={isActive ? 'card card-hero' : 'card card-interactive'}
+                    style={rec.cautionEn ? { borderColor: 'rgba(245,158,11,0.45)' } : undefined}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase' }}>
-                        {tpl.level} · {tpl.daysPerWeek} days/wk
+                        {tpl.level} · {tpl.daysPerWeek} days/wk · {rec.matchScore}% Match
                       </span>
-                      {isActive && (
-                        <span style={{ fontSize: 10, fontWeight: 800, color: '#070A0F', background: 'var(--lime)', padding: '2px 8px', borderRadius: 99 }}>
-                          ACTIVE
-                        </span>
-                      )}
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        {rec.badge === 'BEST MATCH' && (
+                          <span style={{ fontSize: 10, fontWeight: 800, color: '#FFFFFF', background: '#1D4ED8', padding: '2px 8px', borderRadius: 99 }}>
+                            BEST MATCH
+                          </span>
+                        )}
+                        {rec.badge === 'RUNNER-UP' && (
+                          <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981', background: 'rgba(16,185,129,0.16)', padding: '2px 8px', borderRadius: 99 }}>
+                            RUNNER-UP
+                          </span>
+                        )}
+                        {rec.badge === 'CAUTION' && (
+                          <span style={{ fontSize: 10, fontWeight: 800, color: '#F59E0B', background: 'rgba(245,158,11,0.16)', padding: '2px 8px', borderRadius: 99 }}>
+                            CAUTION
+                          </span>
+                        )}
+                        {isActive && (
+                          <span style={{ fontSize: 10, fontWeight: 800, color: '#070A0F', background: 'var(--lime)', padding: '2px 8px', borderRadius: 99 }}>
+                            ACTIVE
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <h3 style={{ margin: '6px 0 3px', fontSize: 16 }}>{tpl.nameEn}</h3>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>{tpl.descriptionEn}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-                      <Sparkles size={11} style={{ marginRight: 4 }} />
-                      {tpl.lineageEn}
+
+                    {/* Why it matches this user */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 8 }}>
+                      {rec.reasons.slice(0, 2).map((reason) => (
+                        <div key={reason} style={{ fontSize: 11, color: '#10B981', display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <Check size={12} /> {reason}
+                        </div>
+                      ))}
                     </div>
+
+                    {/* Injury / volume safety warning */}
+                    {rec.cautionEn && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'rgba(245,158,11,0.12)',
+                          border: '1px solid rgba(245,158,11,0.4)',
+                          fontSize: 11,
+                          color: '#FBBF24',
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 6,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                        <span>{rec.cautionEn}</span>
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
                       {tpl.highlights.map((h) => (
                         <span key={h} className="chip" style={{ padding: '4px 8px', fontSize: 10, cursor: 'default' }}>
@@ -814,16 +1004,19 @@ export const TrainScreen: React.FC<Props> = ({
                         </span>
                       ))}
                     </div>
-                    {!isActive && (
-                      <button
-                        className="btn btn-lime"
-                        style={{ width: '100%', marginTop: 12 }}
-                        disabled={switchingId === tpl.id}
-                        onClick={() => selectTrustedProgram(tpl)}
-                      >
-                        <Dumbbell size={14} /> {switchingId === tpl.id ? 'Activating...' : 'Activate This Program'}
-                      </button>
-                    )}
+                    <button
+                      className={isActive ? 'btn btn-ghost' : 'btn btn-lime'}
+                      style={{ width: '100%', marginTop: 12 }}
+                      disabled={switchingId === tpl.id}
+                      onClick={() => openCalibrationFor(tpl)}
+                    >
+                      <Dumbbell size={14} />{' '}
+                      {switchingId === tpl.id
+                        ? 'Calibrating...'
+                        : isActive
+                        ? 'Recalibrate 1RMs & Profile'
+                        : 'Enter 1RMs & Activate Program'}
+                    </button>
                   </div>
                 );
               })}
@@ -853,6 +1046,289 @@ export const TrainScreen: React.FC<Props> = ({
             </div>
           )}
         </>
+      )}
+      {/* 1RM & Athlete Calibration Modal */}
+      {calibratingTpl && (
+        <div
+          onClick={() => setCalibratingTpl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.68)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            zIndex: 60,
+          }}
+        >
+          <div
+            className="card pop-burst"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              margin: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', letterSpacing: '0.06em' }}>
+                  PERSONALIZE YOUR WORKING WEIGHTS
+                </div>
+                <strong style={{ fontSize: 16 }}>{calibratingTpl.nameEn}</strong>
+              </div>
+              <button className="btn btn-ghost" style={{ padding: 6 }} onClick={() => setCalibratingTpl(null)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            {(() => {
+              const liveRec = recommendProgramsForAthlete({
+                primaryGoal: calGoal,
+                experienceLevel: calLevel,
+                trainingDaysPerWeek: calDays,
+                currentWeightKg: Number(calBodyWeight) || 80,
+                injuries: calInjuries,
+                knownLiftsKg: {
+                  squat: Number(calSquat) || undefined,
+                  bench: Number(calBench) || undefined,
+                  deadlift: Number(calDeadlift) || undefined,
+                  overheadPress: Number(calOhp) || undefined,
+                },
+              }).find((r) => r.template.id === calibratingTpl.id);
+              return liveRec?.cautionEn ? (
+                <div
+                  style={{
+                    padding: '9px 11px',
+                    borderRadius: 11,
+                    background: 'rgba(245,158,11,0.14)',
+                    border: '1px solid rgba(245,158,11,0.45)',
+                    fontSize: 11,
+                    color: '#FBBF24',
+                    display: 'flex',
+                    gap: 6,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{liveRec.cautionEn}</span>
+                </div>
+              ) : null;
+            })()}
+
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Enter your true <strong>1-Rep Max (1RM)</strong> in kg so AthleOS calculates exact %1RM loads for every session. Don't know your 1RM? Tap <strong>Calc</strong> to estimate it from any working set.
+            </div>
+
+            {/* 4 Big Lift 1RM Inputs */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {(
+                [
+                  ['squat', 'Back Squat 1RM (kg)', calSquat, setCalSquat],
+                  ['bench', 'Bench Press 1RM (kg)', calBench, setCalBench],
+                  ['deadlift', 'Deadlift 1RM (kg)', calDeadlift, setCalDeadlift],
+                  ['ohp', 'Overhead Press 1RM (kg)', calOhp, setCalOhp],
+                ] as const
+              ).map(([key, label, val, setter]) => (
+                <div key={key} style={{ background: 'var(--bg-elevated)', padding: 9, borderRadius: 11, border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)' }}>{label}</span>
+                    <button
+                      type="button"
+                      className="chip"
+                      style={{ padding: '2px 6px', fontSize: 9 }}
+                      onClick={() => setCalcTarget(calcTarget === key ? null : key)}
+                    >
+                      <Calculator size={9} /> Calc
+                    </button>
+                  </div>
+                  <input
+                    className="input tabular"
+                    type="number"
+                    min={15}
+                    max={400}
+                    step={2.5}
+                    value={val}
+                    onChange={(e) => setter(e.target.value)}
+                    style={{ padding: '7px 9px', fontSize: 14, fontWeight: 800 }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Inline 1RM Calculator from Working Set */}
+            {calcTarget && (
+              <div
+                style={{
+                  padding: 10,
+                  borderRadius: 12,
+                  background: 'rgba(29,78,216,0.12)',
+                  border: '1px solid rgba(59,130,246,0.35)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#60A5FA' }}>
+                  Estimate {calcTarget.toUpperCase()} 1RM from a recent working set:
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6, alignItems: 'center' }}>
+                  <input
+                    className="input tabular"
+                    type="number"
+                    placeholder="Weight (kg)"
+                    value={calcWeight}
+                    onChange={(e) => setCalcWeight(e.target.value)}
+                    style={{ padding: '7px 8px', fontSize: 13 }}
+                  />
+                  <input
+                    className="input tabular"
+                    type="number"
+                    placeholder="Reps"
+                    min={1}
+                    max={20}
+                    value={calcReps}
+                    onChange={(e) => setCalcReps(e.target.value)}
+                    style={{ padding: '7px 8px', fontSize: 13 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-blue"
+                    style={{ padding: '8px 10px', fontSize: 11 }}
+                    onClick={() => {
+                      const est = Math.round(calculateEstimated1Rm(Number(calcWeight) || 0, Number(calcReps) || 1));
+                      if (est > 0) {
+                        if (calcTarget === 'squat') setCalSquat(String(est));
+                        if (calcTarget === 'bench') setCalBench(String(est));
+                        if (calcTarget === 'deadlift') setCalDeadlift(String(est));
+                        if (calcTarget === 'ohp') setCalOhp(String(est));
+                      }
+                      setCalcTarget(null);
+                    }}
+                  >
+                    Use {Math.round(calculateEstimated1Rm(Number(calcWeight) || 0, Number(calcReps) || 1))} kg
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Athlete Details: Body Weight, Level, Days/Wk, Goal */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Body Weight (kg)</div>
+                <input
+                  className="input tabular"
+                  type="number"
+                  min={35}
+                  max={220}
+                  value={calBodyWeight}
+                  onChange={(e) => setCalBodyWeight(e.target.value)}
+                  style={{ padding: '7px 9px', fontSize: 13 }}
+                />
+              </div>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Experience Level</div>
+                <select
+                  className="input"
+                  value={calLevel}
+                  onChange={(e) => setCalLevel(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
+                  style={{ padding: '7px 9px', fontSize: 13 }}
+                >
+                  <option value="beginner">Beginner (&lt;1 yr)</option>
+                  <option value="intermediate">Intermediate (1–3 yrs)</option>
+                  <option value="advanced">Advanced (3+ yrs)</option>
+                </select>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Primary Goal</div>
+                <select
+                  className="input"
+                  value={calGoal}
+                  onChange={(e) => setCalGoal(e.target.value as PrimaryGoal)}
+                  style={{ padding: '7px 9px', fontSize: 13 }}
+                >
+                  <option value="powerbuilding">Powerbuilding</option>
+                  <option value="bodybuilding">Bodybuilding</option>
+                  <option value="powerlifting">Powerlifting</option>
+                  <option value="recomposition">Recomposition</option>
+                  <option value="fat_loss">Fat Loss</option>
+                  <option value="general_fitness">General Fitness / Hybrid</option>
+                </select>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Days / Week</div>
+                <select
+                  className="input"
+                  value={calDays}
+                  onChange={(e) => setCalDays(Number(e.target.value))}
+                  style={{ padding: '7px 9px', fontSize: 13 }}
+                >
+                  {[3, 4, 5, 6, 7].map((d) => (
+                    <option key={d} value={d}>{d} days / week</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Active Injuries for automatic safe exercise swaps */}
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                Active Injuries / Joint Pain (auto-protects your joints)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {INJURY_OPTIONS.map((inj) => {
+                  const active = calInjuries.includes(inj.id);
+                  return (
+                    <button
+                      key={inj.id}
+                      type="button"
+                      className={`chip ${active ? 'active' : ''}`}
+                      style={{ padding: '5px 9px', fontSize: 11 }}
+                      onClick={() =>
+                        setCalInjuries((prev) =>
+                          prev.includes(inj.id) ? prev.filter((x) => x !== inj.id) : [...prev, inj.id],
+                        )
+                      }
+                    >
+                      {inj.label} {active ? '✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live %1RM Preview */}
+            <div
+              className="tabular"
+              style={{
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: 'var(--bg-elevated)',
+                fontSize: 11,
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <strong>Live Working Load Preview:</strong>{' '}
+              Squat 75% ≈ <strong>{Math.round(((Number(calSquat) || 100) * 0.75) / 2.5) * 2.5} kg</strong> · Bench 80% ≈{' '}
+              <strong>{Math.round(((Number(calBench) || 75) * 0.8) / 2.5) * 2.5} kg</strong> · Deadlift 80% ≈{' '}
+              <strong>{Math.round(((Number(calDeadlift) || 125) * 0.8) / 2.5) * 2.5} kg</strong>
+            </div>
+
+            <button
+              className="btn btn-lime"
+              style={{ width: '100%', padding: 13, fontSize: 14 }}
+              disabled={Boolean(switchingId)}
+              onClick={confirmCalibratedProgram}
+            >
+              <Check size={15} /> {switchingId ? 'Calibrating Program...' : 'Save 1RMs & Activate Program'}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

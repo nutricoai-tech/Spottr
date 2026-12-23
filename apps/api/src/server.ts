@@ -452,21 +452,44 @@ export function buildServer(options: { dbPath?: string } = {}) {
 
   app.post('/v1/programs/select', { preHandler: [requireAuth] }, async (req, reply) => {
     const uid = req.auth!.sub;
-    const { templateId } = (req.body as { templateId?: string }) || {};
-    if (!templateId) return reply.code(400).send({ error: 'templateId is required' });
+    const body = (req.body as {
+      templateId?: string;
+      knownLiftsKg?: { squat?: number; bench?: number; deadlift?: number; overheadPress?: number };
+      currentWeightKg?: number;
+      experienceLevel?: AthleteProfile['experienceLevel'];
+      trainingDaysPerWeek?: number;
+      primaryGoal?: AthleteProfile['primaryGoal'];
+      injuries?: string[];
+    }) || {};
+    if (!body.templateId) return reply.code(400).send({ error: 'templateId is required' });
     const profile = store.getProfile(uid);
     const user = store.getById<StoredUser>('users', uid);
     const gyms = store.list<GymProfile>('gym_profiles', uid);
     if (!profile || !gyms[0]) return reply.code(404).send({ error: 'Complete onboarding first' });
+
+    const updatedProfile: AthleteProfile = {
+      ...profile,
+      ...(body.currentWeightKg && body.currentWeightKg > 30 ? { currentWeightKg: body.currentWeightKg } : {}),
+      ...(body.experienceLevel ? { experienceLevel: body.experienceLevel } : {}),
+      ...(body.trainingDaysPerWeek ? { trainingDaysPerWeek: body.trainingDaysPerWeek } : {}),
+      ...(body.primaryGoal ? { primaryGoal: body.primaryGoal } : {}),
+      ...(Array.isArray(body.injuries) ? { injuries: body.injuries } : {}),
+      knownLiftsKg: {
+        ...(profile.knownLiftsKg ?? {}),
+        ...(body.knownLiftsKg ?? {}),
+      },
+    };
+    store.saveProfile(updatedProfile);
+
     const program = generateProgramFromTemplate(
-      templateId,
-      profile,
+      body.templateId,
+      updatedProfile,
       gyms[0],
       { ramadanMode: Boolean(user?.ramadanModeEnabled) },
       store.list<Exercise>('exercises'),
     );
     store.saveProgram(program);
-    return { program };
+    return { program, profile: updatedProfile };
   });
 
   app.get('/v1/exercises', { preHandler: [requireAuth] }, async (req) => {

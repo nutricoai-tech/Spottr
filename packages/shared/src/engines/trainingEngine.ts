@@ -617,11 +617,16 @@ export function generateProgramFromTemplate(
 
   const eq = gymProfile.availableEquipment;
   const inj = profile.injuries;
+  const bw = profile.currentWeightKg > 35 ? profile.currentWeightKg : 80;
+  const bwFactor = Math.max(0.55, Math.min(1.35, bw / 80));
+  const lvlFactor = profile.experienceLevel === 'beginner' ? 0.72 : profile.experienceLevel === 'advanced' ? 1.15 : 1;
   const lifts = {
-    bench: profile.knownLiftsKg?.bench ?? (profile.experienceLevel === 'beginner' ? 40 : 80),
-    squat: profile.knownLiftsKg?.squat ?? (profile.experienceLevel === 'beginner' ? 55 : 110),
-    deadlift: profile.knownLiftsKg?.deadlift ?? (profile.experienceLevel === 'beginner' ? 70 : 140),
-    ohp: Math.round((profile.knownLiftsKg?.bench ?? 75) * 0.62),
+    bench: profile.knownLiftsKg?.bench || Math.round(bw * (profile.experienceLevel === 'beginner' ? 0.55 : profile.experienceLevel === 'advanced' ? 1.25 : 0.95)),
+    squat: profile.knownLiftsKg?.squat || Math.round(bw * (profile.experienceLevel === 'beginner' ? 0.75 : profile.experienceLevel === 'advanced' ? 1.65 : 1.3)),
+    deadlift: profile.knownLiftsKg?.deadlift || Math.round(bw * (profile.experienceLevel === 'beginner' ? 0.95 : profile.experienceLevel === 'advanced' ? 2.0 : 1.6)),
+    ohp:
+      profile.knownLiftsKg?.overheadPress ||
+      Math.round((profile.knownLiftsKg?.bench || bw * 0.9) * 0.62),
   };
 
   const days: ProgramDay[] = tpl.days.map((d) => ({
@@ -634,7 +639,10 @@ export function generateProgramFromTemplate(
     exercises: applyVolumeScaling(
       d.exercises.map((te, idx) => {
         const picked = pickSafeExercise([te.exerciseId], eq, inj, catalog);
-        const rawWeight = typeof te.load === 'number' ? te.load : lifts[te.load.lift] * te.load.pct;
+        const rawWeight =
+          typeof te.load === 'number'
+            ? te.load * bwFactor * lvlFactor
+            : lifts[te.load.lift] * te.load.pct;
         const rounded = picked.incrementKg > 0 ? Math.round(rawWeight / picked.incrementKg) * picked.incrementKg : 0;
         return {
           exerciseId: picked.id,
@@ -665,9 +673,136 @@ export function generateProgramFromTemplate(
     currentWeek: 1,
     blockLengthWeeks: tpl.blockLengthWeeks,
     phase: tpl.phase,
-    rationaleEn: `${tpl.lineageEn}. ${tpl.progressionEn}`,
+    rationaleEn: `${tpl.lineageEn}. Calibrated to your 1RMs (Squat ${lifts.squat}kg · Bench ${lifts.bench}kg · Deadlift ${lifts.deadlift}kg · OHP ${lifts.ohp}kg). ${tpl.progressionEn}`,
     rationaleAr: `${tpl.lineageEn}. ${tpl.progressionEn}`,
     days,
     createdAt: new Date().toISOString(),
   };
+}
+
+export interface ProgramRecommendation {
+  template: ProgramTemplate;
+  matchScore: number;
+  rank: number;
+  badge: 'BEST MATCH' | 'RUNNER-UP' | 'CAUTION' | null;
+  reasons: string[];
+  cautionEn: string | null;
+}
+
+/**
+ * Scores and ranks all programs for an athlete based on their primary goal,
+ * weekly schedule, experience level, body weight / relative strength, and active injuries.
+ * Surfaces clear safety warnings when a split could overload or risk injury.
+ */
+export function recommendProgramsForAthlete(
+  profile: Partial<AthleteProfile> | null | undefined,
+): ProgramRecommendation[] {
+  const goal = profile?.primaryGoal ?? 'powerbuilding';
+  const level = profile?.experienceLevel ?? 'intermediate';
+  const daysAvail = profile?.trainingDaysPerWeek ?? 4;
+  const bw = profile?.currentWeightKg && profile.currentWeightKg > 35 ? profile.currentWeightKg : 80;
+  const injuries = (profile?.injuries ?? []).map((i) => i.toLowerCase());
+  const lifts = profile?.knownLiftsKg;
+  const sbdTotal = (lifts?.squat ?? 0) + (lifts?.bench ?? 0) + (lifts?.deadlift ?? 0);
+  const relStrength = sbdTotal > 0 ? sbdTotal / bw : 0;
+
+  const scored = PROGRAM_LIBRARY.map((tpl) => {
+    let score = 50;
+    const reasons: string[] = [];
+    let cautionEn: string | null = null;
+
+    // 1. Goal alignment
+    if (tpl.goals.includes(goal)) {
+      score += 24;
+      reasons.push(`Directly matches your ${goal.replace('_', ' ')} goal`);
+    } else {
+      score -= 8;
+    }
+
+    // 2. Schedule fit (days/week)
+    const dayDiff = Math.abs(tpl.daysPerWeek - daysAvail);
+    if (dayDiff === 0) {
+      score += 18;
+      reasons.push(`Exact fit for your ${daysAvail} days/week schedule`);
+    } else if (dayDiff === 1) {
+      score += 10;
+      reasons.push(`Close fit for your ${daysAvail} days/week schedule (${tpl.daysPerWeek}d/wk)`);
+    } else if (tpl.daysPerWeek > daysAvail + 1) {
+      score -= 14;
+      cautionEn = `Requires ${tpl.daysPerWeek} days/week, which exceeds your ${daysAvail}-day target and may hurt recovery.`;
+    } else {
+      score -= 4;
+    }
+
+    // 3. Experience & volume safety
+    if (tpl.level === level) {
+      score += 14;
+      reasons.push(`Volume & intensity match your ${level} training level`);
+    } else if (level === 'beginner' && tpl.level === 'advanced') {
+      score -= 28;
+      cautionEn = `Not recommended for beginners — ${tpl.daysPerWeek} high-volume days/week carries high fatigue and overuse injury risk. Start with Foundation 3-Day or Upper/Lower 4-Day.`;
+    } else if (level === 'beginner' && tpl.daysPerWeek >= 5) {
+      score -= 20;
+      cautionEn = `High weekly frequency (${tpl.daysPerWeek} days/week) can overwhelm beginner joint recovery. Build a 3–4 day base first.`;
+    } else if (level === 'advanced' && tpl.level === 'beginner') {
+      score -= 10;
+      reasons.push(`Lower volume — best used only as a busy-week or deload block`);
+    }
+
+    // 4. Relative strength / bodyweight calibration
+    if (relStrength > 0) {
+      if (relStrength >= 3.8 && (tpl.id === 'tpl-powerbuilding-5x' || tpl.id === 'tpl-pro-lpp-6')) {
+        score += 8;
+        reasons.push(`Your ${relStrength.toFixed(1)}× BW SBD ratio supports higher-frequency loading`);
+      } else if (relStrength < 2.2 && (tpl.id === 'tpl-foundation-3' || tpl.id === 'tpl-upper-lower-4')) {
+        score += 8;
+        reasons.push(`Optimal progression rate for building your strength base at ${bw} kg BW`);
+      }
+    }
+
+    // 5. Injury safety checks
+    const hasBackInjury = injuries.some((i) => i.includes('back'));
+    const hasKneeInjury = injuries.some((i) => i.includes('knee'));
+    const hasShoulderInjury = injuries.some((i) => i.includes('shoulder'));
+
+    if (hasBackInjury && (tpl.id === 'tpl-powerbuilding-5x' || tpl.id === 'tpl-pro-lpp-6')) {
+      score -= 16;
+      cautionEn = `Lower-back caution: this split includes heavy barbell deadlifts/squats & good mornings. AthleOS will auto-swap contraindicated lifts, or choose Upper/Lower 4-Day / Foundation 3-Day for safer axial loading.`;
+    }
+    if (hasKneeInjury && tpl.id === 'tpl-hybrid-bb-run') {
+      score -= 18;
+      cautionEn = `Knee-pain caution: 3 weekly running days plus high-bar squats can aggravate knee pain. Prefer Upper/Lower 4-Day or Foundation 3-Day until pain-free.`;
+    }
+    if (hasShoulderInjury && tpl.id === 'tpl-pro-lpp-6') {
+      score -= 10;
+      cautionEn = cautionEn ?? `Shoulder caution: high weekly pressing & dip volume — keep RIR conservative and use machine/neutral-grip swaps.`;
+    }
+
+    const clamped = Math.max(25, Math.min(99, Math.round(score)));
+    if (reasons.length === 0) {
+      reasons.push(`${tpl.daysPerWeek} days/week · ~${tpl.sessionMin} min/session`);
+    }
+
+    return {
+      template: tpl,
+      matchScore: clamped,
+      rank: 0,
+      badge: null as ProgramRecommendation['badge'],
+      reasons,
+      cautionEn,
+    };
+  });
+
+  scored.sort((a, b) => b.matchScore - a.matchScore);
+  return scored.map((item, idx) => ({
+    ...item,
+    rank: idx + 1,
+    badge: item.cautionEn
+      ? 'CAUTION'
+      : idx === 0
+      ? 'BEST MATCH'
+      : idx === 1
+      ? 'RUNNER-UP'
+      : null,
+  }));
 }

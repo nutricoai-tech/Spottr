@@ -343,6 +343,19 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
     return { programs: PROGRAM_LIBRARY } as T;
   }
   if (cleanPath === '/v1/programs/select' && method === 'POST') {
+    state.profile = {
+      ...state.profile,
+      ...(body.currentWeightKg && body.currentWeightKg > 30 ? { currentWeightKg: Number(body.currentWeightKg) } : {}),
+      ...(body.experienceLevel ? { experienceLevel: body.experienceLevel } : {}),
+      ...(body.trainingDaysPerWeek ? { trainingDaysPerWeek: Number(body.trainingDaysPerWeek) } : {}),
+      ...(body.primaryGoal ? { primaryGoal: body.primaryGoal } : {}),
+      ...(Array.isArray(body.injuries) ? { injuries: body.injuries } : {}),
+      knownLiftsKg: {
+        ...(state.profile.knownLiftsKg ?? {}),
+        ...(body.knownLiftsKg ?? {}),
+      },
+      updatedAt: new Date().toISOString(),
+    };
     const nextProg = generateProgramFromTemplate(
       body.templateId,
       state.profile,
@@ -354,7 +367,7 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
       state.program = nextProg;
       saveState(state);
     }
-    return { program: state.program } as T;
+    return { program: state.program, profile: state.profile } as T;
   }
   if (cleanPath === '/v1/workouts/sync' && method === 'POST') {
     const sessions = body.sessions || [];
