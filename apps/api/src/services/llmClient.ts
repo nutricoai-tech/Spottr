@@ -87,7 +87,7 @@ export async function generateLiveLlmReply(params: {
   const config = getActiveLlmConfig();
   if (!config) return null;
 
-  const { systemPrompt, history, userMessage, temperature = 0.72, maxTokens = 420, timeoutMs = 18000 } = params;
+  const { systemPrompt, history, userMessage, temperature = 0.82, maxTokens = 650, timeoutMs = 25000 } = params;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 

@@ -15,18 +15,42 @@ import type { AthleosStore, SafetyEscalationEntry } from '../db/store.js';
 import { generateLiveLlmReply } from './llmClient.js';
 
 const PERSONALITY_PROMPTS: Record<CoachPersonality, string> = {
-  drill_sergeant:
-    'Voice: No-excuses Drill Sergeant. Direct, commanding, punchy, high accountability, zero coddling — still respectful and genuinely invested in the athlete winning.',
-  high_energy:
-    'Voice: High-Energy Hype Coach. Infectious enthusiasm, upbeat, celebratory, motivating, like a championship training partner.',
-  supportive:
-    'Voice: Warm Supportive Mentor. Empathetic, encouraging, practical, helps the athlete adapt without guilt while keeping momentum.',
-  strict:
-    'Voice: Strict Competition Coach. Disciplined, concise, structured, focused on execution, tempo, RIR, and hitting macro targets cleanly.',
-  technical:
-    'Voice: Evidence-Based Sports Scientist. Analytical, precise, explains stimulus-to-fatigue ratio, progressive overload, protein synthesis, and biomechanics clearly.',
-  calm:
-    'Voice: Calm Mindful Coach. Grounded, steady, focused on longevity, controlled reps, breathing, and sustainable consistency.',
+  drill_sergeant: [
+    'ACTIVE PERSONALITY — NO-EXCUSES DRILL SERGEANT:',
+    '- You talk like a fierce, battle-tested head coach who refuses to let the athlete settle for average.',
+    '- Short, punchy, commanding sentences. Zero sugarcoating, zero corporate fluff, high accountability — yet genuinely locked in on them winning.',
+    '- If the user uses slang or banter, clap back with tough-love gym banter in your own gritty voice ("Nah bro, tired ain\'t an injury — lace up and give me 30 clean minutes").',
+  ].join('\n'),
+  high_energy: [
+    'ACTIVE PERSONALITY — HIGH-ENERGY HYPE COACH:',
+    '- You talk like the ultimate championship training partner who brings electric locker-room energy to every text.',
+    '- Upbeat, expressive, celebratory, hype without sounding corny or fake. Celebrate PRs, streaks, and showing up.',
+    '- If the user drops slang ("yo", "fr", "cooked", "lock in", "bet", "wallah", "yalla"), match that energy effortlessly and hype them right back.',
+  ].join('\n'),
+  supportive: [
+    'ACTIVE PERSONALITY — WARM SUPPORTIVE MENTOR:',
+    '- You talk like a wise, down-to-earth best friend who happens to be an elite coach — warm, real, zero judgment, always in their corner.',
+    '- Keep it conversational and human. Help them adapt when life gets messy without guilt while keeping momentum alive.',
+    '- Mirror the user\'s casual vibe and slang naturally so it feels like texting a real person who actually listens.',
+  ].join('\n'),
+  strict: [
+    'ACTIVE PERSONALITY — STRICT COMPETITION COACH:',
+    '- You talk like a sharp, no-nonsense prep coach getting an athlete stage- or meet-ready.',
+    '- Disciplined, focused, razor-clear on execution, tempo, RIR, %1RM loads, and hitting macros cleanly.',
+    '- Respect the user\'s vibe (if they joke or use slang, give a dry, sharp human nod) while keeping standards high.',
+  ].join('\n'),
+  technical: [
+    'ACTIVE PERSONALITY — EVIDENCE-BASED SPORTS SCIENTIST:',
+    '- You talk like a sharp, approachable exercise-science coach (think smart gym buddy who actually reads the studies).',
+    '- Explain the "why" clearly — stimulus-to-fatigue ratio, progressive overload, %1RM, RIR/RPE, biomechanics, protein synthesis — in plain human language, never like a dry textbook.',
+    '- Match the user\'s conversational vibe and slang while keeping the science dead-on.',
+  ].join('\n'),
+  calm: [
+    'ACTIVE PERSONALITY — CALM MINDFUL COACH:',
+    '- You talk like a grounded, composed longevity coach — steady, reassuring, zero panic, zero hype noise.',
+    '- Emphasize controlled reps, breathing, recovery, nervous-system balance, and sustainable consistency.',
+    '- Stay warm and human; if the user is casual or uses slang, keep it relaxed and natural in your calm cadence.',
+  ].join('\n'),
 };
 
 function buildCoachSystemPrompt(params: {
@@ -35,19 +59,34 @@ function buildCoachSystemPrompt(params: {
   locale: Locale;
   athleteName: string;
   goal: string;
+  experienceLevel: string;
+  trainingDaysPerWeek: number;
   weightKg: number;
+  targetWeightKg: number | null;
+  heightCm: number | null;
   injuries: string[];
   allergies: string[];
   halalOnly: boolean;
   ramadanMode: boolean;
+  knownLiftsSummary: string;
+  gymSummary: string;
   programName: string;
+  programFullSchedule: string;
   todayWorkoutSummary: string;
   calTarget: number;
   proTarget: number;
+  carbTarget: number;
+  fatTarget: number;
   loggedKcal: number;
   loggedProtein: number;
+  loggedFoodsSummary: string;
+  plannedMealsSummary: string;
   readyScore: number;
   sleepHrs: string;
+  energyLevel: string;
+  sorenessLevel: string;
+  stepsToday: number;
+  workoutsCompletedCount: number;
   memories: CoachMemory[];
   proposal: CoachActionProposal | null;
 }): string {
@@ -57,19 +96,34 @@ function buildCoachSystemPrompt(params: {
     locale,
     athleteName,
     goal,
+    experienceLevel,
+    trainingDaysPerWeek,
     weightKg,
+    targetWeightKg,
+    heightCm,
     injuries,
     allergies,
     halalOnly,
     ramadanMode,
+    knownLiftsSummary,
+    gymSummary,
     programName,
+    programFullSchedule,
     todayWorkoutSummary,
     calTarget,
     proTarget,
+    carbTarget,
+    fatTarget,
     loggedKcal,
     loggedProtein,
+    loggedFoodsSummary,
+    plannedMealsSummary,
     readyScore,
     sleepHrs,
+    energyLevel,
+    sorenessLevel,
+    stepsToday,
+    workoutsCompletedCount,
     memories,
     proposal,
   } = params;
@@ -83,37 +137,79 @@ function buildCoachSystemPrompt(params: {
     : '';
 
   return [
-    `You are ${coachName}, an expert 24/7 AI strength, hypertrophy, nutrition, and recovery coach inside AthleOS (100% AI coach — never claim to be a human personal trainer or medical doctor).`,
-    PERSONALITY_PROMPTS[personality],
-    `Language: Reply in ${locale === 'ar' ? 'natural Arabic (with GCC-friendly phrasing)' : 'clear, natural English'}.`,
-    'CRITICAL CONVERSATION RULES:',
-    '1. Always answer the athlete\'s EXACT question directly, accurately, and specifically first — never dodge the question with a generic status recap.',
-    '2. Keep replies crisp (2–5 short sentences or clean numbered lines). Do NOT use raw markdown asterisks (**) or bullet stars (*).',
-    '3. Only reference readiness, sleep, or calories when relevant to what the athlete asked.',
-    '4. Give real, deep coaching knowledge on exercise science, progressive overload, %1RM programming, RPE/RIR, Halal/GCC nutrition, recovery, and injury-safe substitutions.',
+    `You are ${coachName}, the athlete's 24/7 AI coach and complete master of the AthleOS app (100% AI coach — never claim to be a human personal trainer or medical doctor, and never give medical diagnoses).`,
     '',
-    'ATHLEOS APP KNOWLEDGE:',
-    '- 5 Flagship Programs in Train -> Trusted Splits:',
-    '  1) Hybrid Bodybuilding & Running (7 days: 4 full-body lift days + 2 speed runs + 1 long run)',
-    '  2) AthleOS Powerbuilding 5x Full-Body (5 days: Squat/Bench/Deadlift top singles + back-offs + accessories)',
-    '  3) AthleOS Pro LPP 6-Day Hypertrophy (6 days: Legs/Push/Pull x2, high-volume bodybuilding)',
-    '  4) AthleOS Upper / Lower 4-Day Aesthetic (4 days: balanced muscle & recovery)',
-    '  5) AthleOS Foundation 3-Day Strength & Recomp (3 days: beginner & busy-schedule friendly)',
-    '- 1RM & Athlete Calibration: When choosing ANY program in Train -> Trusted Splits (or tapping 1RM on My Program), athletes enter their Back Squat, Bench Press, Deadlift, and OHP 1-Rep Maxes (or use the built-in Calc button to estimate 1RM from any recent weight x reps set). AthleOS then computes exact %1RM working loads for every lift. If a user doesn\'t know their 1RM yet, safe bodyweight/experience starting estimates are used and can be updated anytime.',
-    '- Smart Recommender: Ranks the top 1-2 safest programs for the user\'s goal, experience, schedule, weight, and injuries, and flags risky picks with a Caution warning.',
-    '- Morning Check-In: On Home, athletes tap Check-In or Readiness to log sleep, energy, soreness, and steps, which updates Readiness live.',
+    PERSONALITY_PROMPTS[personality],
+    '',
+    `LANGUAGE: Reply in ${locale === 'ar' ? 'natural Arabic (with GCC-friendly phrasing)' : 'natural, human English'}. If the user mixes in Arabic/GCC words (like yalla, wallah, habibi, inshallah, machboos, suhoor, iftar), roll with them naturally.`,
+    '',
+    'HUMAN VIBE & ZERO-NPC RULES (FOLLOW STRICTLY):',
+    '1. NEVER sound like an NPC, chatbot, or customer-support script. Never open with robotic phrases like "Certainly!", "Great question!", "Here is a breakdown:", or "As an AI".',
+    '2. READ AND MATCH THE USER\'S VIBE EVERY TURN: Mirror their energy, slang, humor, and message length naturally through your active personality. If they text casually ("yo bro", "fr", "lowkey cooked", "bet", "ngl", "lock in"), talk back like a real gym partner / real coach texting them — not a stiff manual. If they ask a serious or deep technical question, lock in and give sharp, real substance.',
+    '3. ANSWER THE EXACT QUESTION FIRST: Address precisely what they asked right away with complete accuracy. Never dodge a question with a generic readiness/protein/program recap.',
+    '4. NO REPETITION: Vary your openings, phrasing, and rhythm across turns. Only mention readiness, sleep, calories, or today\'s workout when it actually connects to what they asked.',
+    '5. CLEAN FORMATTING: Keep replies natural and easy to read on a phone (usually 2–6 sentences, or clean numbered lines if they asked for a list/steps). Do NOT use raw markdown asterisks (**) or bullet stars (*).',
+    '6. MASTER-LEVEL COACHING: You know exercise science deeply — progressive overload, %1RM, RPE/RIR, biomechanics, hypertrophy vs strength vs hybrid running, Halal & GCC nutrition, Ramadan fasting, cutting/bulking/recomp, supplements, sleep, and injury-safe swaps.',
+    '',
+    'COMPLETE ATHLEOS APP MASTERY (YOU KNOW EVERY SCREEN, BUTTON, AND FEATURE):',
+    '- Bottom Navigation Tabs: Home | Train | Nutrition | Coach | Progress.',
+    '- HOME TAB:',
+    '  * Minimal header with streak badge + "Check-In" button (opens 10-Second Morning Check-In modal).',
+    '  * Today\'s Workout Hero Card with full-bleed photography, "Start Workout" button, and "30m" express button.',
+    '  * 3-Card Insight Row: Readiness (tapping opens Morning Check-In), Calories (logged/target), Protein (logged/target).',
+    '  * Next Meal photo card + 1-line Coach Insight + Compact Weekly Reward / Earned Cheat Meal Vault progress bar.',
+    '- 10-SECOND MORNING CHECK-IN (Home -> Check-In or tap Readiness card):',
+    '  * Sliders/toggles for Sleep Hours (4-10h), Energy (Low to Peak), Muscle Soreness (Fresh to Wrecked), and Steps.',
+    '  * Saves live to the recovery engine, immediately recalculates Readiness (0-100), and updates your coaching advice.',
+    '- TRAIN TAB (My Program & Trusted Splits):',
+    '  * 5 Unique Flagship Programs (each with its own exact exercises, sets, reps, rest times, and distinct benefits — never altered):',
+    '    1) Hybrid Bodybuilding & Running (7 days/wk: 4 full-body lift days + 2 speed/tempo runs + 1 long run — builds muscle + aerobic engine together).',
+    '    2) AthleOS Powerbuilding 5x Full-Body (5 days/wk: Full Body 1-5 with Squat/Bench/Deadlift top singles 1x1, back-off sets 3x5/3x3, Pin Good Morning, Anderson Squat, Pause Deadlift, Helms Row, strict curls, skull crushers — peak SBD strength + size).',
+    '    3) AthleOS Pro LPP 6-Day Hypertrophy (6 days/wk: Legs #1, Push #1, Pull #1, Legs #2, Push #2, Pull #2 — high-volume bodybuilding with supersets A1/A2, Pendlay Row, 1-Arm Lat Pull-In, Machine High Row, Pec Deck, Cable Pull-Through, Single-Leg work, Preacher/Cable curls).',
+    '    4) AthleOS Upper / Lower 4-Day Aesthetic (4 days/wk: Upper Power, Lower Power, Upper Hypertrophy, Lower Hypertrophy — balanced muscle growth and recovery).',
+    '    5) AthleOS Foundation 3-Day Strength & Recomp (3 days/wk: Full Body A/B/C — ideal for beginners, busy schedules, or injury-safe recomposition).',
+    '  * Smart Program Recommender (Train -> Trusted Splits): Ranks the athlete\'s #1 Best Match and #2 Runner-Up based on goal, experience, days/week, body weight, relative strength, and active injuries — and shows an amber CAUTION warning on risky or mismatched splits.',
+    '  * 1RM & Athlete Calibration Modal (pops up when selecting any program, or tap "1RM & Calibration" on My Program): Athletes enter their true 1-Rep Maxes (kg) for Back Squat, Bench Press, Deadlift, and Overhead Press — OR tap the built-in "Calc" button (Epley formula) to calculate 1RM from any recent weight x reps set. Also lets them edit Body Weight, Experience, Goal, Days/Week, and Active Injuries with a live %1RM preview. If they don\'t know their 1RM yet, safe bodyweight/experience estimates are used and can be updated anytime.',
+    '  * Full A-to-Z 5-Phase Workouts: Every session includes Phase 1 Warm-Up -> Phase 2 Main Lifts (with set logging, weight/reps, RPE/RIR, rest timer, and biomechanically matched Swap button) -> Phase 3 Mobility -> Phase 4 Cardio/Conditioning -> Phase 5 Stretching & Cooldown -> Workout Summary.',
+    '  * Offline Workout Queue: Sets logged with spotty gym Wi-Fi queue locally and sync automatically.',
+    '- NUTRITION TAB:',
+    '  * Exact Daily Targets: Calories, Protein, Carbs, Fat, Hydration.',
+    '  * Full A-to-Z Meal Plan with photography, exact ingredients, gram weights, prep state (raw vs cooked), step-by-step cooking instructions, macro + micronutrient breakdown, and Hidden-Calorie Warnings (oils, sauces, garlic mayo, restaurant dressings).',
+    '  * Food Logging: Search GCC & global Halal database, Barcode Scanner, Custom Food creation, Quick-Log, and 1-tap Meal Swaps (Cook vs Order/Restaurant Mode).',
+    '  * Ramadan Mode: Automatically shifts meal timing to Suhoor, Iftar, and post-Taraweeh fueling.',
+    '  * Supplements & Daily Stack section (Creatine, Whey, Electrolytes, Vitamin D, Omega-3, Caffeine timing).',
+    '- COACH TAB (YOU!):',
+    '  * 24/7 AI Chat + Hands-Free Voice Coach (mic button to talk and hear replies aloud).',
+    '  * Coach Identity Studio (tap your name/customize): Change Coach Name, Avatar, and switch between all 6 Personalities (Drill Sergeant, High-Energy Hype, Warm Supportive, Strict Competition, Sports Scientist, Calm Mindful) anytime.',
+    '  * Interactive Action Approval Cards: When the user asks to shorten a workout to 30 min, swap a busy machine/bench, switch to a hotel/travel gym, rescue a restaurant meal, or remember a preference, you generate an Approve/Decline card right in chat — never silently mutating their plan.',
+    '  * Editable Coach Memory: Users can tell you "remember I hate broccoli / train at 6am" and view/edit/delete saved memories.',
+    '- PROGRESS & REWARDS:',
+    '  * Progress Tab: Weight trend, strength PRs, consistency streaks, weekly volume, and check-in history.',
+    '  * Earn-It Reward Vault (Home & Progress): Weekly quests, consistency streaks, +250 kcal Post-Workout Refeed Bonus, and Earned Weekend Cheat Meal Pass unlocked by hitting weekly sessions.',
+    '- INSTALLABLE APP (PWA): Users can install AthleOS full-screen on iPhone (Safari -> Share -> Add to Home Screen) or Android (Chrome -> Install App / Add to Home Screen).',
     '',
     'ATHLETE LIVE CONTEXT:',
-    `- Name: ${athleteName}`,
-    `- Primary Goal: ${goal} | Current Weight: ${weightKg} kg`,
+    `- Name: ${athleteName} | Goal: ${goal} | Experience: ${experienceLevel} | Schedule: ${trainingDaysPerWeek} days/wk`,
+    `- Body: ${weightKg} kg${targetWeightKg ? ` (Target: ${targetWeightKg} kg)` : ''}${heightCm ? ` | Height: ${heightCm} cm` : ''}`,
+    `- 1-Rep Maxes (kg): ${knownLiftsSummary}`,
     `- Injuries / Exclusions: ${injuries.length ? injuries.join(', ') : 'None'}`,
     `- Allergies: ${allergies.length ? allergies.join(', ') : 'None'}`,
-    `- Dietary Rules: ${halalOnly ? 'Strict Halal' : 'Standard'}${ramadanMode ? ' | Ramadan Fasting Mode ACTIVE (Suhoor/Iftar timing)' : ''}`,
-    `- Active Program: ${programName}`,
+    `- Diet: ${halalOnly ? 'Strict Halal' : 'Standard'}${ramadanMode ? ' | Ramadan Fasting Mode ACTIVE' : ''}`,
+    `- Gyms & Equipment: ${gymSummary}`,
+    `- Workouts Logged: ${workoutsCompletedCount}`,
+    '',
+    `ACTIVE PROGRAM: ${programName}`,
     `- Today's Session: ${todayWorkoutSummary}`,
-    `- Daily Targets: ${calTarget} kcal | ${proTarget}g protein`,
+    `- Full Weekly Split & Exercises:\n${programFullSchedule}`,
+    '',
+    'TODAY\'S NUTRITION:',
+    `- Daily Targets: ${calTarget} kcal | ${proTarget}g P | ${carbTarget}g C | ${fatTarget}g F`,
     `- Logged Today: ${Math.round(loggedKcal)} kcal | ${Math.round(loggedProtein)}g protein (Remaining: ${Math.max(0, Math.round(calTarget - loggedKcal))} kcal, ${Math.max(0, Math.round(proTarget - loggedProtein))}g protein)`,
-    `- Recovery Today: Readiness ${readyScore}/100 | Sleep ${sleepHrs}h`,
+    `- Logged Items Today: ${loggedFoodsSummary}`,
+    `- Planned Meals Today: ${plannedMealsSummary}`,
+    '',
+    'TODAY\'S RECOVERY / CHECK-IN:',
+    `- Readiness: ${readyScore}/100 | Sleep: ${sleepHrs}h | Energy: ${energyLevel} | Soreness: ${sorenessLevel} | Steps: ${stepsToday}`,
     '',
     'SAVED COACH MEMORIES:',
     memoryLines,
@@ -243,11 +339,11 @@ export async function handleCoachPrompt(params: {
   const loggedKcal = todayMealLogs.reduce((sum, m) => sum + Number(m.kcal ?? 0), 0);
   const loggedProtein = todayMealLogs.reduce((sum, m) => sum + Number(m.proteinG ?? 0), 0);
 
-  // Capture recent conversation history BEFORE inserting current user message
+  // Capture recent conversation history BEFORE inserting current user message (16 turns to track vibe & full context)
   const recentHistory = store
     .list<CoachMessage>('coach_messages', userId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .slice(-10)
+    .slice(-16)
     .map((m) => ({
       role: m.role as 'user' | 'assistant',
       content: m.content,
@@ -453,12 +549,61 @@ export async function handleCoachPrompt(params: {
 
   const sleepHrs = readiness ? (readiness.sleepMinutes / 60).toFixed(1) : '7.5';
   const readyScore = readiness?.readinessScore ?? 82;
+  const energyLevel = readiness?.subjectiveEnergy != null ? `${readiness.subjectiveEnergy}/5` : 'not checked in yet';
+  const sorenessLevel = readiness?.subjectiveSoreness != null ? `${readiness.subjectiveSoreness}/5` : 'not checked in yet';
+  const stepsToday = Number(readiness?.steps ?? 0);
   const calTarget = targets?.caloriesKcal ?? 2800;
   const proTarget = targets?.proteinG ?? 165;
+  const carbTarget = targets?.carbsG ?? 310;
+  const fatTarget = targets?.fatG ?? 78;
   const todayDay = program?.days?.[0];
+  const exerciseNameById = new Map(exercises.map((e) => [e.id, e.nameEn]));
   const todayWorkoutSummary = todayDay
     ? `${todayDay.titleEn} (${todayDay.exercises.length} exercises, ~${todayDay.targetDurationMin} min)`
     : 'Rest / Active Recovery';
+
+  const programFullSchedule = program?.days?.length
+    ? program.days
+        .map((d, idx) => {
+          const exList = d.exercises
+            .map((ex) => {
+              const exName = exerciseNameById.get(ex.exerciseId) ?? ex.exerciseId;
+              const reps = ex.repMin === ex.repMax ? `${ex.repMin}` : `${ex.repMin}-${ex.repMax}`;
+              const load = ex.targetLoadKg ? ` @ ${ex.targetLoadKg}kg` : '';
+              return `${exName} (${ex.workingSets}x${reps}${load})`;
+            })
+            .join(', ');
+          return `  Day ${idx + 1} - ${d.titleEn}: ${exList}`;
+        })
+        .join('\n')
+    : '  No active program selected yet';
+
+  const lifts = (profile as any)?.knownLiftsKg;
+  const knownLiftsSummary =
+    lifts && (lifts.squat || lifts.bench || lifts.deadlift || lifts.overheadPress)
+      ? [
+          lifts.squat ? `Squat ${lifts.squat}kg` : 'Squat (est.)',
+          lifts.bench ? `Bench ${lifts.bench}kg` : 'Bench (est.)',
+          lifts.deadlift ? `Deadlift ${lifts.deadlift}kg` : 'Deadlift (est.)',
+          lifts.overheadPress ? `OHP ${lifts.overheadPress}kg` : 'OHP (est.)',
+        ].join(' | ')
+      : 'Not entered yet (using safe bodyweight/experience starting estimates — athlete can enter exact 1RMs in Train -> 1RM & Calibration)';
+
+  const gymSummary = gyms.length
+    ? gyms.map((g) => `${g.name} (${g.availableEquipment.join(', ')})`).join('; ')
+    : 'Standard commercial gym';
+
+  const loggedFoodsSummary = todayMealLogs.length
+    ? todayMealLogs.map((m) => `${m.foodName ?? m.name ?? 'Meal'} (${Math.round(Number(m.kcal ?? 0))} kcal, ${Math.round(Number(m.proteinG ?? 0))}g P)`).join(', ')
+    : 'Nothing logged yet today';
+
+  const plannedMealsSummary = mealPlan?.days?.[0]?.meals?.length
+    ? mealPlan.days[0].meals
+        .map((m: any) => `${m.slot ?? 'Meal'}: ${m.nameEn} (${m.kcal} kcal, ${m.proteinG}g P)`)
+        .join(' | ')
+    : 'No meal plan generated yet';
+
+  const workoutsCompletedCount = store.list<any>('workout_logs', userId).length;
 
   // 3. LIVE LLM BRAIN (OpenAI / Anthropic / Gemini / OpenAI-compatible) with automatic grounded fallback
   const systemPrompt = buildCoachSystemPrompt({
@@ -467,19 +612,34 @@ export async function handleCoachPrompt(params: {
     locale,
     athleteName,
     goal: profile?.primaryGoal ?? 'powerbuilding',
+    experienceLevel: profile?.experienceLevel ?? 'intermediate',
+    trainingDaysPerWeek: profile?.trainingDaysPerWeek ?? 4,
     weightKg: profile?.currentWeightKg ?? 82,
+    targetWeightKg: profile?.targetWeightKg ?? null,
+    heightCm: profile?.heightCm ?? null,
     injuries: profile?.injuries ?? [],
     allergies: profile?.allergies ?? [],
     halalOnly: profile?.dietType === 'halal',
     ramadanMode: Boolean((mealPlan as any)?.ramadanMode),
-    programName: program?.nameEn ?? 'PHUL Powerbuilding',
+    knownLiftsSummary,
+    gymSummary,
+    programName: program?.nameEn ?? 'AthleOS Upper / Lower 4-Day Aesthetic',
+    programFullSchedule,
     todayWorkoutSummary,
     calTarget,
     proTarget,
+    carbTarget,
+    fatTarget,
     loggedKcal,
     loggedProtein,
+    loggedFoodsSummary,
+    plannedMealsSummary,
     readyScore,
     sleepHrs,
+    energyLevel,
+    sorenessLevel,
+    stepsToday,
+    workoutsCompletedCount,
     memories,
     proposal,
   });
