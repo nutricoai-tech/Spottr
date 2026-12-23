@@ -183,7 +183,7 @@ export async function generateLiveLlmReply(params: {
       };
     }
 
-    // Google Gemini
+    // Google Gemini (try configured model first, fallback to gemini-2.0-flash if unavailable)
     const contents = [
       ...history.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -191,42 +191,56 @@ export async function generateLiveLlmReply(params: {
       })),
       { role: 'user', parts: [{ text: userMessage }] },
     ];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature,
-          maxOutputTokens: maxTokens,
-        },
-      }),
-      signal: controller.signal,
-    });
+    const candidateModels = config.model === 'gemini-2.0-flash' ? [config.model] : [config.model, 'gemini-2.0-flash'];
+    let lastGeminiErr: Error | null = null;
+    for (const modelName of candidateModels) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+      const generationConfig: Record<string, any> = {
+        temperature,
+        maxOutputTokens: Math.max(maxTokens, 768),
+      };
+      if (modelName.includes('2.5')) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig,
+        }),
+        signal: controller.signal,
+      });
 
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw new Error(`gemini HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        lastGeminiErr = new Error(`gemini (${modelName}) HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+        continue;
+      }
+
+      const data: any = await resp.json();
+      const content = String(
+        data?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('\n') ?? '',
+      ).trim();
+      if (!content) {
+        lastGeminiErr = new Error(`gemini (${modelName}) returned empty content`);
+        continue;
+      }
+
+      const inputTokens = Number(data?.usageMetadata?.promptTokenCount ?? 0);
+      const outputTokens = Number(data?.usageMetadata?.candidatesTokenCount ?? 0);
+      return {
+        content,
+        model: modelName,
+        provider: 'gemini',
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: estimateCostUsd('gemini', inputTokens, outputTokens),
+      };
     }
-
-    const data: any = await resp.json();
-    const content = String(
-      data?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('\n') ?? '',
-    ).trim();
-    if (!content) return null;
-
-    const inputTokens = Number(data?.usageMetadata?.promptTokenCount ?? 0);
-    const outputTokens = Number(data?.usageMetadata?.candidatesTokenCount ?? 0);
-    return {
-      content,
-      model: config.model,
-      provider: 'gemini',
-      inputTokens,
-      outputTokens,
-      estimatedCostUsd: estimateCostUsd('gemini', inputTokens, outputTokens),
-    };
+    if (lastGeminiErr) throw lastGeminiErr;
+    return null;
   } catch (err) {
     console.warn('[AthleOS LLM] Falling back to grounded local coach:', err instanceof Error ? err.message : String(err));
     return null;
