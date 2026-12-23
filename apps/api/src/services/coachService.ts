@@ -672,7 +672,7 @@ export async function handleCoachPrompt(params: {
             sleepHrs,
             calTarget,
             proTarget,
-            programName: program?.nameEn ?? 'PHUL Powerbuilding',
+            programName: program?.nameEn ?? 'AthleOS Upper / Lower 4-Day Aesthetic',
           });
   }
 

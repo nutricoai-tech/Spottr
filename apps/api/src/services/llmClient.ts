@@ -209,31 +209,39 @@ export async function generateLiveLlmReply(params: {
     const callGeminiModel = async (modelName: string) => {
       const cleanModel = modelName.replace(/^models\//, '');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
-      const payload = JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature,
-          maxOutputTokens: Math.max(maxTokens, 2048),
-        },
-      });
+      const buildPayload = (disableThinking: boolean) =>
+        JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            temperature,
+            maxOutputTokens: Math.max(maxTokens, 800),
+            ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          },
+        });
 
-      let resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-        signal: controller.signal,
-      });
-
-      // Retry once after a brief backoff on transient free-tier rate limits / overload
-      if (resp.status === 429 || resp.status === 503) {
-        await new Promise((r) => setTimeout(r, 1400));
-        resp = await fetch(url, {
+      const sendReq = (payload: string) =>
+        fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payload,
           signal: controller.signal,
         });
+
+      // Disable hidden thinking tokens so Gemini 2.5 Flash replies in ~1-2s instead of spending 20s+ thinking
+      let payload = buildPayload(true);
+      let resp = await sendReq(payload);
+
+      // If a model does not support thinkingConfig (HTTP 400), retry cleanly without it
+      if (resp.status === 400) {
+        payload = buildPayload(false);
+        resp = await sendReq(payload);
+      }
+
+      // Retry once after a brief backoff on transient free-tier rate limits / overload
+      if (resp.status === 429 || resp.status === 503) {
+        await new Promise((r) => setTimeout(r, 1200));
+        resp = await sendReq(payload);
       }
 
       if (!resp.ok) {
