@@ -18,6 +18,7 @@ import {
   type CoachMessage,
   type CoachPersonality,
   type FoodUnit,
+  type GymProfile,
   type MealLog,
   type MealPlan,
   type NutritionTargets,
@@ -25,7 +26,7 @@ import {
   type TrainingProgram,
 } from '@athleos/shared';
 
-const STATE_KEY = 'athleos_static_demo_state_v1';
+const STATE_KEY = 'athleos_static_demo_state_v2';
 
 interface DemoState {
   user: { id: string; email: string; ramadanModeEnabled: boolean; locale: 'en' | 'ar' };
@@ -50,6 +51,21 @@ interface DemoState {
     cheatMealUnlocked: boolean;
     cheatMealClaimed: boolean;
     completedQuestIds: string[];
+  };
+}
+
+function makeGymProfile(profile: AthleteProfile & { equipmentAccess?: string[] }): GymProfile {
+  return {
+    id: 'gym-demo-1',
+    userId: profile.userId,
+    name: 'Commercial Gym',
+    nameAr: 'نادي تجاري',
+    type: 'commercial',
+    isDefault: true,
+    availableEquipment:
+      profile.equipmentAccess?.length
+        ? profile.equipmentAccess
+        : ['barbell', 'dumbbell', 'cable', 'machine', 'bench', 'pullup_bar'],
   };
 }
 
@@ -79,8 +95,9 @@ function buildInitialState(name = 'Hamza', email = 'hamza@athleos.ae'): DemoStat
     updatedAt: new Date().toISOString(),
   };
   const targets = calculateNutritionTargets(profile);
-  const program = generateTrainingProgram(profile, SEED_EXERCISES);
-  const mealPlan = generateSevenDayMealPlan(userId, targets, false);
+  const gymProfile = makeGymProfile(profile);
+  const program = generateTrainingProgram(profile, gymProfile, { ramadanMode: false }, SEED_EXERCISES);
+  const mealPlan = generateSevenDayMealPlan(profile, targets, { ramadanMode: false });
   const readiness = computeReadiness({
     userId,
     date: new Date().toISOString().slice(0, 10),
@@ -181,9 +198,9 @@ function saveState(state: DemoState) {
 
 function coachReplyFor(state: DemoState, text: string): { content: string; safetyFlagged: boolean } {
   const safety = evaluateSafetyGuardrail(text);
-  if (safety.flagged) {
+  if (safety.triggered) {
     return {
-      content: `${safety.guidanceEn} Please stop any painful movement immediately and consult a licensed physician or physiotherapist before loading that area.`,
+      content: `${safety.overrideMessageEn} Please stop any painful movement immediately and consult a licensed physician or physiotherapist before loading that area.`,
       safetyFlagged: true,
     };
   }
@@ -229,8 +246,9 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
   if (cleanPath === '/v1/auth/login') {
     return { token: 'demo-public-jwt', user: state.user, needsOnboarding: false } as T;
   }
-  if (cleanPath === '/v1/auth/signup') {
-    const fresh = buildInitialState(body.email?.split('@')[0] || 'Athlete', body.email || 'athlete@athleos.ae');
+  if (cleanPath === '/v1/auth/signup' || cleanPath === '/v1/auth/register') {
+    const displayName = body.displayName || body.email?.split('@')[0] || 'Athlete';
+    const fresh = buildInitialState(displayName, body.email || 'athlete@athleos.ae');
     saveState(fresh);
     return { token: 'demo-public-jwt', user: fresh.user, needsOnboarding: true } as T;
   }
@@ -240,16 +258,22 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
     const updatedProfile: DemoState['profile'] = {
       ...state.profile,
       ...body,
+      allergies: Array.isArray(body.allergies) ? body.allergies : state.profile.allergies,
+      injuries: Array.isArray(body.injuries) ? body.injuries : state.profile.injuries,
+      equipmentAccess: Array.isArray(body.equipmentAccess) && body.equipmentAccess.length
+        ? body.equipmentAccess
+        : state.profile.equipmentAccess,
       updatedAt: new Date().toISOString(),
     };
+    const ramadanMode = Boolean(body.ramadanModeEnabled);
     const targets = calculateNutritionTargets(updatedProfile);
-    const program = generateTrainingProgram(updatedProfile, SEED_EXERCISES);
-    const mealPlan = generateSevenDayMealPlan(state.user.id, targets, Boolean(body.ramadanModeEnabled));
+    const program = generateTrainingProgram(updatedProfile, makeGymProfile(updatedProfile), { ramadanMode }, SEED_EXERCISES);
+    const mealPlan = generateSevenDayMealPlan(updatedProfile, targets, { ramadanMode });
     state.profile = updatedProfile;
     state.targets = targets;
     state.program = program;
     state.mealPlan = mealPlan;
-    state.user.ramadanModeEnabled = Boolean(body.ramadanModeEnabled);
+    state.user.ramadanModeEnabled = ramadanMode;
     saveState(state);
     return { profile: updatedProfile, targets, program } as T;
   }
@@ -258,7 +282,9 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
   if (cleanPath === '/v1/users/preferences' && method === 'PATCH') {
     if (typeof body.ramadanModeEnabled === 'boolean') {
       state.user.ramadanModeEnabled = body.ramadanModeEnabled;
-      state.mealPlan = generateSevenDayMealPlan(state.user.id, state.targets, state.user.ramadanModeEnabled);
+      state.mealPlan = generateSevenDayMealPlan(state.profile, state.targets, {
+        ramadanMode: state.user.ramadanModeEnabled,
+      });
     }
     saveState(state);
     return { user: state.user } as T;
@@ -317,7 +343,13 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
     return { programs: PROGRAM_LIBRARY } as T;
   }
   if (cleanPath === '/v1/programs/select' && method === 'POST') {
-    const nextProg = generateProgramFromTemplate(state.user.id, body.templateId, SEED_EXERCISES);
+    const nextProg = generateProgramFromTemplate(
+      body.templateId,
+      state.profile,
+      makeGymProfile(state.profile),
+      { ramadanMode: state.user.ramadanModeEnabled },
+      SEED_EXERCISES,
+    );
     if (nextProg) {
       state.program = nextProg;
       saveState(state);
