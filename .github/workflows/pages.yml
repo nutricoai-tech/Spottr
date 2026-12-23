@@ -1,4 +1,4 @@
-name: Deploy AthleOS Website & App to GitHub Pages
+name: Deploy Spottr Website & App to GitHub Pages
 
 on:
   push:

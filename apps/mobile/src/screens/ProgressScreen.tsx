@@ -64,7 +64,7 @@ export const ProgressScreen: React.FC<Props> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'athleos-user-export.json';
+    a.download = 'spottr-user-export.json';
     a.click();
     setStatusMsg('Exported your full PDPL / GDPR data archive.');
   };

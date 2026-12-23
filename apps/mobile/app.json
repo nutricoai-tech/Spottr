@@ -1,24 +1,24 @@
 {
   "expo": {
-    "name": "AthleOS",
-    "slug": "athleos-ai-coach",
+    "name": "Spottr",
+    "slug": "spottr-ai-coach",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "scheme": "athleos",
+    "scheme": "spottr",
     "splash": {
-      "backgroundColor": "#090B0E"
+      "backgroundColor": "#0A0C10"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "ae.athleos.app",
+      "bundleIdentifier": "ae.spottr.app",
       "infoPlist": {
-        "NSHealthShareUsageDescription": "AthleOS reads sleep, HRV, resting heart rate, and steps (read-only) to adapt your daily training volume and recovery.",
-        "NSCameraUsageDescription": "AthleOS uses your camera for free barcode scanning of GCC and international food products."
+        "NSHealthShareUsageDescription": "Spottr reads sleep, HRV, resting heart rate, and steps (read-only) to adapt your daily training volume and recovery.",
+        "NSCameraUsageDescription": "Spottr uses your camera for free barcode scanning of GCC and international food products."
       }
     },
     "android": {
-      "package": "ae.athleos.app",
+      "package": "ae.spottr.app",
       "adaptiveIcon": {
         "backgroundColor": "#090B0E"
       },

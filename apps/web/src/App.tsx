@@ -500,7 +500,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `athleos-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `spottr-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1795,8 +1795,13 @@ export const App: React.FC = () => {
 
       <footer className="footer">
         <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, color: 'var(--text)' }}>
-            <Dumbbell size={16} color="var(--cobalt)" /> Spottr — 100% AI Fitness, Nutrition &amp; Lifestyle Platform
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 900, color: 'var(--text)' }}>
+            <svg viewBox="0 0 120 120" width="24" height="24" style={{ borderRadius: 6, flexShrink: 0 }} aria-label="Spottr Logo">
+              <rect width="120" height="120" fill="#0A0E18" />
+              <path d="M88 26 C64 20 34 26 28 45 C24 58 36 65 56 67 C43 60 40 53 44 47 C50 38 70 38 84 41 Z" fill="#FFFFFF" />
+              <path d="M32 94 C56 100 86 94 92 75 C96 62 84 55 64 53 C77 60 80 67 76 73 C70 82 50 82 36 79 Z" fill="#3B82F6" />
+            </svg>
+            SPOTTR — 100% AI Gym, Nutrition &amp; Recovery Coach
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
