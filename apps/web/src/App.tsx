@@ -111,8 +111,8 @@ const KINETIC_ROW_2 = [
 
 const CHAPTERS = [
   {
-    num: '01 · ONBOARDING',
-    title: 'A 1-on-1 AI Interview — Not Boring Forms',
+    num: 'Onboarding',
+    title: 'A 1-on-1 AI interview instead of long forms',
     desc: 'Right after signup, your named AI coach interviews you about your body, injuries, Halal rules, schedule, and personality preference, then builds your exact training split and daily macros.',
     badge: '60-Second Custom Blueprint',
     color: '#2563EB',
@@ -126,8 +126,8 @@ const CHAPTERS = [
     ],
   },
   {
-    num: '02 · PRECISION FUEL',
-    title: 'Exact Units, Live Barcode Scanner & A-Z Recipes',
+    num: 'Precision fuel',
+    title: 'Exact units, live barcode scanner & A–Z recipes',
     desc: 'Search 70+ preparation-specific foods (raw, grilled, boiled, air-fried, pan-fried), scan any grocery barcode live with your camera, log in g/kg/lb/cups/tbsp, and cook exact-calorie recipes.',
     badge: 'MyFitnessPal-Speed + GCC Native',
     color: '#E84C22',
@@ -141,8 +141,8 @@ const CHAPTERS = [
     ],
   },
   {
-    num: '03 · COMPLETE WORKOUTS',
-    title: 'Full 5-Phase A-to-Z Pro Sessions',
+    num: 'Complete workouts',
+    title: 'Full 5-phase A–Z training sessions',
     desc: 'Never walk into the gym guessing. Every trusted workout includes Dynamic Warm-Up, Main Lifts with double progression & rest timers, Optional Mobility, Post-Workout Cardio, and Static Cool-Down.',
     badge: 'Warm-Up -> Lifts -> Cardio -> Stretch',
     color: '#059669',
@@ -156,8 +156,8 @@ const CHAPTERS = [
     ],
   },
   {
-    num: '04 · EARN-IT REWARDS',
-    title: 'Proactive Coach Push & Earned Cheat Meals',
+    num: 'Earned rewards',
+    title: 'Proactive coach push & earned cheat meals',
     desc: 'Stay locked in with streaks, athlete XP levels, daily hustle quests, a +250 kcal Refeed Bonus, and an unlockable Weekend Cheat Meal Pass (+600 kcal) once you complete your weekly sessions.',
     badge: 'Gamified Discipline',
     color: '#D97706',
@@ -551,10 +551,6 @@ export const App: React.FC = () => {
             transition: 'transform 0.1s ease-out',
           }}
         >
-          <div className="proof-pill">
-            <span className="proof-dot" />
-            <span>100% AI Coaching · $0 Human Trainer Fees · Launching Soon</span>
-          </div>
           <h1>
             Fire Your <span className="accent-word">$500/mo</span> Trainer.
             <br />
@@ -581,17 +577,17 @@ export const App: React.FC = () => {
                 <strong style={{ color: 'var(--text)' }}>
                   {wlCount > 0 ? `${wlCount} early athlete${wlCount === 1 ? '' : 's'} joined` : 'Be among the first'}
                 </strong>{' '}
-                · 100% free waitlist · No spam
+                · Free waitlist · No spam
               </span>
               <span className="hero-meta-dot">·</span>
               <a href="#playground" className="hero-sandbox-link">
-                Try Interactive Sandbox <Sparkles size={13} />
+                Try live sandbox <ArrowRight size={13} />
               </a>
             </div>
           </form>
           <p className="hero-sub">
-            AthleOS unites a 24/7 named AI coach, MyFitnessPal-speed exact gram &amp; barcode nutrition, complete
-            5-phase A-to-Z workouts, and earned cheat-meal rewards — all in your pocket.
+            A 24/7 named AI coach, exact gram and barcode nutrition, complete 5-phase workouts, and earned cheat-meal
+            rewards in one app. Zero human trainer fees.
           </p>
         </div>
 
@@ -827,13 +823,10 @@ export const App: React.FC = () => {
         <div className="container">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
             <div className="reveal-left" style={{ maxWidth: 640 }}>
-              <div className="section-eyebrow" style={{ color: '#60A5FA' }}>
-                Deterministic Sports Science × 24/7 AI
-              </div>
-              <h2 className="section-title">Precision That Beats Guesswork.</h2>
+              <h2 className="section-title">Precision that beats guesswork.</h2>
               <p className="section-sub">
                 Every calorie, gram, progressive overload jump, and readiness score is computed by deterministic sports
-                science engines — while your AI coach delivers 24/7 human-like motivation.
+                science engines while your AI coach handles daily accountability.
               </p>
             </div>
 
@@ -958,11 +951,10 @@ export const App: React.FC = () => {
       {/* STICKY SCROLLYTELLING SECTION */}
       <section id="story" className="story-section container">
         <div className="reveal">
-          <div className="section-eyebrow">Scroll-Driven Walkthrough</div>
-          <h2 className="section-title">From Signup Chat to Daily PRs.</h2>
+          <h2 className="section-title">From signup chat to daily PRs.</h2>
           <p className="section-sub">
-            Scroll down or click any chapter to watch how AthleOS guides your entire fitness, nutrition, and lifestyle
-            day from A to Z.
+            Scroll down or click any chapter to see how AthleOS guides your training, nutrition, and recovery day from
+            start to finish.
           </p>
         </div>
 
@@ -1054,13 +1046,10 @@ export const App: React.FC = () => {
       <section id="playground" className="playground-section">
         <div className="container">
           <div className="reveal">
-            <div className="section-eyebrow" style={{ color: 'var(--cobalt)' }}>
-              Interactive Sandbox
-            </div>
-            <h2 className="section-title">Test-Drive AthleOS Right Here.</h2>
+            <h2 className="section-title">Test-drive AthleOS right here.</h2>
             <p className="section-sub">
-              Switch your AI coach's personality, calculate exact food macros in any unit, or compute how much you save
-              by replacing expensive monthly trainers.
+              Switch your AI coach personality, calculate exact food macros in any unit, or estimate annual savings over
+              a monthly personal trainer.
             </p>
           </div>
 
@@ -1299,19 +1288,15 @@ export const App: React.FC = () => {
             background: ramadanMode ? '#0F172A' : 'var(--bg-elevated)',
             color: ramadanMode ? '#F8FAFC' : 'var(--text)',
             border: '1px solid var(--border)',
-            borderRadius: 28,
-            padding: '36px 32px',
-            boxShadow: 'var(--shadow-lg)',
-            transition: 'all 0.35s ease',
+            borderRadius: 18,
+            padding: '32px 28px',
+            transition: 'background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
             <div>
-              <div className="section-eyebrow" style={{ color: ramadanMode ? '#FBBF24' : 'var(--cobalt)' }}>
-                Built for UAE, GCC &amp; Global Athletes
-              </div>
               <h2 className="section-title" style={{ marginBottom: 8 }}>
-                1-Tap Halal &amp; Ramadan Adaptation.
+                1-tap Halal &amp; Ramadan adaptation.
               </h2>
               <p style={{ fontSize: 15, color: ramadanMode ? '#CBD5E1' : 'var(--text-muted)', maxWidth: 600 }}>
                 Flip the live switch to see how AthleOS shifts your entire meal schedule, hydration timing, and training
@@ -1371,12 +1356,11 @@ export const App: React.FC = () => {
       {/* ESTIMATED PRICING VS HUMAN PT (Clearly labeled illustrative/not final) */}
       <section id="pricing" className="container" style={{ padding: '24px 24px 72px' }}>
         <div className="reveal" style={{ textAlign: 'center', maxWidth: 680, margin: '0 auto' }}>
-          <div className="section-eyebrow">Estimated Launch Pricing · Not Final</div>
-          <h2 className="section-title">A Fraction of a Human Personal Trainer.</h2>
+          <h2 className="section-title">A fraction of a human personal trainer.</h2>
           <p className="section-sub" style={{ margin: '0 auto' }}>
             Typical personal trainers charge <strong>$400–$600/month</strong> for a few hours a week. Below is our{' '}
-            <strong>illustrative target pricing</strong> (subject to change before launch) so you can see how affordable
-            24/7 AI coaching will be.
+            <strong>estimated launch pricing (not final)</strong> so you can see how affordable 24/7 AI coaching will
+            be.
           </p>
         </div>
 
