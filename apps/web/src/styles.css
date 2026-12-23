@@ -1111,6 +1111,31 @@ h1, h2, h3, .brand, .section-title, .stat-value {
   box-shadow: var(--shadow-lg);
 }
 
+.waitlist-counter {
+  background: #161F33;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 14px 20px;
+  text-align: center;
+  min-width: 170px;
+}
+
+.waitlist-counter-num {
+  font-size: 34px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+
+.waitlist-counter-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #93C5FD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
 .footer {
   padding: 44px 0 60px;
   border-top: 1px solid var(--border);
@@ -1167,68 +1192,74 @@ h1, h2, h3, .brand, .section-title, .stat-value {
     font-size: 12px;
   }
   .hero {
-    padding: 86px 0 44px;
-  }
-  .proof-pill {
-    font-size: 11px;
-    padding: 6px 12px;
-    margin-bottom: 16px;
-    line-height: 1.3;
+    padding: 82px 16px 36px;
   }
   .hero h1,
   .hero-title {
-    font-size: 35px;
-    line-height: 1.06;
+    font-size: clamp(24px, 6.6vw, 28px);
+    line-height: 1.1;
+    letter-spacing: -0.035em;
     margin-bottom: 14px;
   }
   .hero-waitlist-form {
-    margin: 18px auto 18px;
+    margin: 16px auto 16px;
   }
   .hero-waitlist-pill {
     flex-direction: column;
     align-items: stretch;
-    border-radius: 20px;
-    padding: 8px;
-    gap: 8px;
+    border-radius: 14px;
+    padding: 7px;
+    gap: 7px;
   }
   .hero-waitlist-input {
     padding: 10px 12px;
     font-size: 15px;
-    text-align: center;
+    text-align: left;
   }
   .hero-waitlist-btn {
     width: 100%;
-    border-radius: 14px;
+    border-radius: 10px;
     padding: 12px 18px;
+  }
+  .hero-waitlist-meta {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    margin-top: 10px;
   }
   .hero-meta-dot {
     display: none;
   }
   .hero-sub {
     font-size: 14.5px;
-    line-height: 1.5;
-    margin-bottom: 22px;
-  }
-  .hero-ctas {
-    flex-direction: column;
-    gap: 10px;
+    line-height: 1.55;
     margin-bottom: 24px;
   }
-  .hero-ctas .btn {
-    width: 100%;
-    max-width: 310px;
-  }
+  /* Clean single centered primary phone on mobile — zero sliced side-card text */
   .fan-stage {
-    height: 330px;
-    transform: scale(0.68);
-    transform-origin: center center;
-    margin: -20px auto 0;
+    height: auto;
+    min-height: 0;
+    transform: none;
+    margin: 4px auto 0;
+    padding: 4px 0 8px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
   }
-  .fan-phone {
-    width: 236px;
-    height: 410px;
-    padding: 15px;
-    border-radius: 30px;
+  .fan-phone.light-card,
+  .fan-phone.slate-card {
+    display: none !important;
+  }
+  .fan-phone.obsidian-card {
+    position: relative !important;
+    transform: none !important;
+    width: 100%;
+    max-width: 300px;
+    height: auto;
+    min-height: 360px;
+    padding: 18px;
+    border-radius: 26px;
+    box-shadow: 0 18px 40px rgba(10, 14, 23, 0.16);
   }
   /* Never leave elements invisible or shifted horizontally on narrow phones */
   .reveal,
@@ -1237,66 +1268,140 @@ h1, h2, h3, .brand, .section-title, .stat-value {
     opacity: 1 !important;
     transform: none !important;
   }
+  /* Native swipeable horizontal rails on mobile — zero cut-off left cards */
   .kinetic-rail-section {
-    padding: 36px 0;
+    padding: 28px 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .kinetic-rail-section::-webkit-scrollbar {
+    display: none;
+  }
+  .kinetic-track {
+    transform: none !important;
+    padding: 0 16px;
+    gap: 12px;
   }
   .kinetic-card {
-    width: 236px;
+    width: 242px;
     padding: 16px;
-    border-radius: 16px;
+    border-radius: 14px;
   }
   .obsidian-section,
-  .story-section,
   .playground-section {
-    padding: 54px 0;
+    padding: 52px 0;
+  }
+  .story-section {
+    padding: 52px 16px;
+  }
+  .story-grid {
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .chapters-col {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .chapter-card {
+    padding: 13px 12px;
+    border-radius: 12px;
+  }
+  .chapter-num {
+    font-size: 10.5px;
+    margin-bottom: 4px;
+  }
+  .chapter-card h3 {
+    font-size: 13.5px;
+    line-height: 1.25;
+    margin-bottom: 0;
+  }
+  .chapter-card p {
+    display: none;
+  }
+  .sticky-preview {
+    padding: 20px 16px;
+    border-radius: 16px;
   }
   .section-title {
-    font-size: 28px;
-    line-height: 1.12;
+    font-size: 26px;
+    line-height: 1.14;
+    letter-spacing: -0.025em;
   }
   .section-sub {
     font-size: 14.5px;
+    line-height: 1.55;
   }
   .stats-grid {
-    gap: 12px;
-    margin-top: 28px;
+    gap: 10px;
+    margin-top: 24px;
   }
   .stat-card {
-    padding: 16px;
-    border-radius: 16px;
+    padding: 16px 14px;
+    border-radius: 14px;
   }
   .stat-value {
-    font-size: 28px;
+    font-size: 26px;
   }
   .stat-label {
     font-size: 12px;
   }
-  .chapter-card,
+  /* Fix giant oval pill tabs on mobile -> clean segmented card */
+  .tab-strip {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border-radius: 14px;
+    padding: 6px;
+    gap: 4px;
+    margin: 22px 0 18px;
+  }
+  .tab-btn {
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 13.5px;
+  }
   .playground-card,
   .price-card {
-    padding: 20px 18px;
-    border-radius: 20px;
+    padding: 20px 16px;
+    border-radius: 16px;
   }
   .smash-stage {
-    padding: 22px 16px;
-    border-radius: 22px;
-    min-height: 290px;
+    padding: 20px 14px;
+    border-radius: 16px;
+    min-height: 270px;
   }
   .wallet-arena {
-    width: 256px;
-    height: 152px;
+    width: 248px;
+    height: 148px;
+    margin: 20px auto 12px;
   }
   .hammer-arm {
-    right: -12px;
-    top: -40px;
-    transform: scale(0.84) rotate(22deg);
+    right: 2px;
+    top: -32px;
+    transform: scale(0.72) rotate(20deg);
   }
   .waitlist-card {
-    padding: 24px 18px;
-    border-radius: 22px;
+    padding: 24px 16px;
+    border-radius: 16px;
+  }
+  .waitlist-counter {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    text-align: left;
+  }
+  .waitlist-counter-num {
+    font-size: 26px;
   }
   .footer {
-    padding: 32px 0 44px;
+    padding: 28px 0 40px;
   }
 }
 

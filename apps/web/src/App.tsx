@@ -191,8 +191,8 @@ export const App: React.FC = () => {
   const [unit, setUnit] = useState('g');
   const [ptSpend, setPtSpend] = useState(450);
   const [ramadanMode, setRamadanMode] = useState(false);
-  const [barsVisible, setBarsVisible] = useState(false);
-  const [telemetryScroll, setTelemetryScroll] = useState(0);
+  const [barsVisible, setBarsVisible] = useState(true);
+  const [telemetryScroll, setTelemetryScroll] = useState(0.95);
   const [smashPhase, setSmashPhase] = useState<'idle' | 'striking' | 'shattering' | 'revealed'>('idle');
   const [displayPrice, setDisplayPrice] = useState(500);
 
@@ -322,7 +322,7 @@ export const App: React.FC = () => {
 
   // Scroll-driven readiness ring stroke
   const ringCircumference = 2 * Math.PI * 52;
-  const ringOffset = ringCircumference * (1 - Math.min(0.91, Math.max(0.15, telemetryScroll * 0.96)));
+  const ringOffset = ringCircumference * (1 - Math.min(0.91, Math.max(0.72, telemetryScroll * 0.96)));
 
   const activePersona = COACH_PERSONAS.find((p) => p.id === personaId) ?? COACH_PERSONAS[0];
   const activeFood = DEMO_FOODS.find((f) => f.id === foodId) ?? DEMO_FOODS[0];
@@ -859,7 +859,7 @@ export const App: React.FC = () => {
                   style={{ transition: 'stroke-dashoffset 0.12s ease-out' }}
                 />
                 <text x="62" y="58" textAnchor="middle" fill="#FFFFFF" fontSize="24" fontWeight="900">
-                  {Math.round(Math.min(91, Math.max(18, telemetryScroll * 96)))}
+                  {Math.round(Math.min(91, Math.max(72, telemetryScroll * 96)))}
                 </text>
                 <text x="62" y="75" textAnchor="middle" fill="#93C5FD" fontSize="9.5" fontWeight="800">
                   READINESS
@@ -1113,7 +1113,7 @@ export const App: React.FC = () => {
                     border: `2px solid ${activePersona.color}`,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
                     <div style={{ fontWeight: 900, fontSize: 16 }}>Coach Marcus · {activePersona.name}</div>
                     <span
                       style={{
@@ -1121,8 +1121,10 @@ export const App: React.FC = () => {
                         color: '#FFF',
                         fontSize: 10.5,
                         fontWeight: 900,
-                        padding: '4px 9px',
+                        padding: '4px 10px',
                         borderRadius: 99,
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
                       }}
                     >
                       {activePersona.badge}
@@ -1644,20 +1646,11 @@ export const App: React.FC = () => {
             </div>
 
             {/* Live Waitlist Counter Badge */}
-            <div
-              style={{
-                background: '#161F33',
-                border: '1px solid #334155',
-                borderRadius: 18,
-                padding: '14px 20px',
-                textAlign: 'center',
-                minWidth: 170,
-              }}
-            >
-              <div className="tabular" style={{ fontSize: 34, fontWeight: 900, color: '#FFFFFF' }}>
+            <div className="waitlist-counter">
+              <div className="tabular waitlist-counter-num">
                 {wlCount}
               </div>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#93C5FD', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+              <div className="waitlist-counter-label">
                 <Users size={13} /> Waitlist Signups
               </div>
             </div>
