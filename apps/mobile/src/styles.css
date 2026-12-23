@@ -1,70 +1,69 @@
 /* ==========================================================
-   ATHLEOS DUAL DESIGN SYSTEM — ZERO NEON
-   Light Mode: Option 1 — Crisp Athletic Light (Nike × Strava)
-   Dark Mode:  Option 3 — Matte Slate & Royal Cobalt (Hevy × Oura)
+   ATHLEOS FLAGSHIP ATHLETIC DESIGN SYSTEM
+   Dark Mode (Default): Deep Obsidian + Royal Cobalt + Ember
+   Light Mode: Pure Crisp Athletic White + Deep Carbon Ink
    ========================================================== */
 
 :root,
-[data-theme='light'] {
-  --bg-outer: #e7e5e0;
-  --bg-primary: #f6f6f4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f1f1ee;
-  --bg-header: rgba(246, 246, 244, 0.92);
-  --border-subtle: #e4e4e0;
-  --border-strong: #d4d4ce;
-  --text-primary: #111113;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
-
-  /* Semantic Accents — Crisp Vermilion & Cobalt (Zero Neon) */
-  --lime: #e84c22;
-  --lime-ink: #ffffff;
-  --blue: #2563eb;
-  --blue-ink: #ffffff;
-  --emerald: #16a34a;
-  --amber: #d97706;
-  --coral: #dc2626;
-  --purple: #6d28d9;
-
-  --hero-bg: #141416;
-  --hero-ink: #ffffff;
-  --hero-sub: #a1a1aa;
-  --reward-bg: #fff7ed;
-  --reward-border: #fdba74;
-  --card-shadow: 0 4px 18px rgba(17, 17, 19, 0.05);
-  --shell-shadow: 0 24px 70px rgba(17, 17, 19, 0.14);
-}
-
 [data-theme='dark'] {
-  --bg-outer: #0b0c0e;
-  --bg-primary: #141619;
-  --bg-surface: #1e2127;
-  --bg-elevated: #272b33;
-  --bg-header: rgba(20, 22, 25, 0.94);
-  --border-subtle: #2e333d;
-  --border-strong: #3f4654;
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --bg-outer: #050608;
+  --bg-primary: #0a0c10;
+  --bg-surface: #12151c;
+  --bg-elevated: #1a1e28;
+  --bg-header: rgba(10, 12, 16, 0.86);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f8fafc;
+  --text-secondary: #a1a8b8;
+  --text-muted: #6b7280;
 
-  /* Semantic Accents — Clean Royal Cobalt & Amber (Zero Neon) */
+  /* Crisp Athletic Accents */
   --lime: #2563eb;
   --lime-ink: #ffffff;
-  --blue: #60a5fa;
-  --blue-ink: #0f172a;
+  --blue: #3b82f6;
+  --blue-ink: #ffffff;
   --emerald: #10b981;
   --amber: #f59e0b;
   --coral: #ef4444;
   --purple: #8b5cf6;
 
-  --hero-bg: #2563eb;
+  --hero-bg: #111827;
   --hero-ink: #ffffff;
-  --hero-sub: #dbeafe;
-  --reward-bg: #22252d;
-  --reward-border: #b45309;
-  --card-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-  --shell-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
+  --hero-sub: #cbd5e1;
+  --reward-bg: rgba(245, 158, 11, 0.1);
+  --reward-border: rgba(245, 158, 11, 0.35);
+  --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shell-shadow: 0 30px 90px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme='light'] {
+  --bg-outer: #dfe3ea;
+  --bg-primary: #f5f7fa;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eef1f6;
+  --bg-header: rgba(245, 247, 250, 0.88);
+  --border-subtle: #e2e6ee;
+  --border-strong: #cbd2df;
+  --text-primary: #0b0e14;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --lime: #1d4ed8;
+  --lime-ink: #ffffff;
+  --blue: #2563eb;
+  --blue-ink: #ffffff;
+  --emerald: #059669;
+  --amber: #d97706;
+  --coral: #dc2626;
+  --purple: #6d28d9;
+
+  --hero-bg: #0f172a;
+  --hero-ink: #ffffff;
+  --hero-sub: #cbd5e1;
+  --reward-bg: #fff7ed;
+  --reward-border: #fdba74;
+  --card-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+  --shell-shadow: 0 28px 80px rgba(15, 23, 42, 0.16);
 }
 
 * {
@@ -81,18 +80,20 @@
 body {
   background: var(--bg-outer);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   min-height: 100vh;
   margin: 0;
-  transition: background 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.25s ease, color 0.25s ease;
 }
 
 h1, h2, h3, .display-font {
-  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  font-family: 'Archivo', 'IBM Plex Sans', sans-serif;
   letter-spacing: -0.025em;
 }
 
 .tabular {
+  font-family: 'JetBrains Mono', 'IBM Plex Sans', monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -107,17 +108,19 @@ h1, h2, h3, .display-font {
   flex-direction: column;
   position: relative;
   box-shadow: var(--shell-shadow);
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.25s ease, color 0.25s ease;
 }
 
 .card {
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-radius: 20px;
+  border-radius: 22px;
   padding: 16px;
   box-shadow: var(--card-shadow);
-  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
 }
 
 .card-hero {
@@ -129,10 +132,82 @@ h1, h2, h3, .display-font {
 .card-mission {
   background: var(--hero-bg);
   color: var(--hero-ink);
-  border: none;
-  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 24px;
   padding: 18px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.32);
+}
+
+/* Full-Bleed Editorial Photo Card */
+.photo-hero {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  min-height: 228px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+  background: #0f172a;
+}
+
+.photo-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photo-hero:hover .photo-hero-img {
+  transform: scale(1.04);
+}
+
+.photo-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 11, 16, 0.22) 0%,
+    rgba(9, 11, 16, 0.55) 48%,
+    rgba(9, 11, 16, 0.94) 100%
+  );
+}
+
+.photo-hero-content {
+  position: relative;
+  z-index: 2;
+}
+
+.photo-cover-wrap {
+  position: relative;
+  height: 136px;
+  margin: -16px -16px 12px;
+  overflow: hidden;
+  border-radius: 21px 21px 0 0;
+  background: #111827;
+}
+
+.photo-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-interactive:hover .photo-cover-img {
+  transform: scale(1.05);
+}
+
+.photo-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 11, 16, 0.15) 0%, rgba(9, 11, 16, 0.86) 100%);
 }
 
 .card-blue {
@@ -146,15 +221,22 @@ h1, h2, h3, .display-font {
   box-shadow: var(--card-shadow);
 }
 
-.card-interactive:hover {
-  border-color: var(--lime);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .card-interactive:hover {
+    border-color: var(--lime);
+    transform: translateY(-2px);
+  }
+}
+
+.card-interactive:active {
+  transform: scale(0.985);
 }
 
 .btn {
   border: none;
   border-radius: 14px;
   padding: 11px 16px;
+  font-family: 'IBM Plex Sans', sans-serif;
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
@@ -162,11 +244,14 @@ h1, h2, h3, .display-font {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.15s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.965);
 }
 
 .btn:disabled {
@@ -191,9 +276,9 @@ h1, h2, h3, .display-font {
 }
 
 .btn-coral {
-  background: rgba(220, 38, 38, 0.12);
+  background: rgba(239, 68, 68, 0.14);
   color: var(--coral);
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 .chip {
@@ -209,7 +294,11 @@ h1, h2, h3, .display-font {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all 0.15s ease;
+  transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chip:active {
+  transform: scale(0.95);
 }
 
 .chip.active {
@@ -223,18 +312,20 @@ h1, h2, h3, .display-font {
   background: var(--bg-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-radius: 13px;
+  border-radius: 14px;
   padding: 12px 14px;
+  font-family: 'IBM Plex Sans', sans-serif;
   font-size: 14px;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .input:focus {
   border-color: var(--lime);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 
-/* Floating Pill Bottom Dock with Raised Center + Button */
+/* Frosted Floating Bottom Dock */
 .dock-wrap {
   position: sticky;
   bottom: 10px;
@@ -245,14 +336,16 @@ h1, h2, h3, .display-font {
 
 .tab-bar {
   pointer-events: auto;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--bg-header);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-strong);
   border-radius: 28px;
   display: grid;
   grid-template-columns: 1fr 1fr auto 1fr 1fr;
   align-items: center;
   padding: 6px 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.32);
 }
 
 .tab-item {
@@ -267,16 +360,30 @@ h1, h2, h3, .display-font {
   font-weight: 700;
   cursor: pointer;
   padding: 6px 0;
-  transition: color 0.15s ease;
+  position: relative;
+  transition: color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-item:active {
+  transform: scale(0.9);
 }
 
 .tab-item.active {
-  color: var(--lime);
+  color: var(--text-primary);
+}
+
+.tab-item.active::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lime);
+  margin-top: 1px;
 }
 
 .dock-fab {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: none;
   background: var(--lime);
@@ -285,12 +392,12 @@ h1, h2, h3, .display-font {
   place-items: center;
   cursor: pointer;
   margin: -22px 6px 0;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
-  transition: transform 0.15s ease;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.42);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dock-fab:active {
-  transform: scale(0.92);
+  transform: scale(0.9);
 }
 
 .segmented {
@@ -311,30 +418,30 @@ h1, h2, h3, .display-font {
   cursor: pointer;
   background: transparent;
   color: var(--text-secondary);
-  transition: all 0.16s ease;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .segmented button.active {
   background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
 }
 
-@keyframes fadeSlideUp {
+@keyframes screenEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(14px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes popBurst {
   0% {
     opacity: 0;
-    transform: scale(0.9) translateY(10px);
+    transform: scale(0.94) translateY(14px);
   }
   100% {
     opacity: 1;
@@ -343,15 +450,36 @@ h1, h2, h3, .display-font {
 }
 
 .animate-in {
-  animation: fadeSlideUp 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: screenEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stagger-1 {
+  animation: screenEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+
+.stagger-2 {
+  animation: screenEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.stagger-3 {
+  animation: screenEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+.stagger-4 {
+  animation: screenEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
 }
 
 .pop-burst {
-  animation: popBurst 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  animation: popBurst 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-in, .pop-burst {
+  .animate-in,
+  .stagger-1,
+  .stagger-2,
+  .stagger-3,
+  .stagger-4,
+  .pop-burst {
     animation: none;
   }
 }

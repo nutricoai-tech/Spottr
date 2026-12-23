@@ -49,6 +49,7 @@ import {
 import { apiRequest, enqueueOfflineWorkout, flushOfflineWorkoutQueue, getOfflineQueue } from '../services/api';
 import { MuscleTag } from '../components/Visuals';
 import { buildWorkoutAZPlan } from '../data/workoutPhases';
+import { getProgramPhoto } from '../data/visualMedia';
 
 interface Props {
   userId: string;
@@ -811,30 +812,81 @@ export const TrainScreen: React.FC<Props> = ({
           )}
 
           {subTab === 'program' && (
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11, color: 'var(--lime)', fontWeight: 800, letterSpacing: '0.06em' }}>
-                  ACTIVE TRUSTED PROGRAM · A-TO-Z FLOW
-                </span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    className="chip active"
-                    style={{ padding: '4px 9px', fontSize: 11 }}
-                    onClick={() => {
-                      const activeTpl = PROGRAM_LIBRARY.find((t) => t.nameEn === program?.nameEn) ?? PROGRAM_LIBRARY[0];
-                      openCalibrationFor(activeTpl);
-                    }}
-                  >
-                    <SlidersHorizontal size={11} /> 1RM &amp; Calibration
-                  </button>
-                  <button className="chip" style={{ padding: '4px 9px', fontSize: 11 }} onClick={() => setSubTab('library')}>
-                    <Library size={11} /> Switch Split
-                  </button>
+            <div className="card stagger-1" style={{ overflow: 'hidden' }}>
+              <div className="photo-cover-wrap" style={{ height: 152 }}>
+                <img
+                  src={getProgramPhoto(undefined, program?.nameEn)}
+                  alt={program?.nameEn ?? 'Active Program'}
+                  className="photo-cover-img"
+                />
+                <div className="photo-cover-scrim" />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 14,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    zIndex: 2,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        background: 'rgba(37,99,235,0.9)',
+                        color: '#FFFFFF',
+                        letterSpacing: '0.04em',
+                      }}
+                    >
+                      ACTIVE PROGRAM
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        className="chip"
+                        style={{
+                          padding: '5px 10px',
+                          fontSize: 11,
+                          background: 'rgba(9,11,16,0.7)',
+                          color: '#FFFFFF',
+                          borderColor: 'rgba(255,255,255,0.2)',
+                          backdropFilter: 'blur(8px)',
+                        }}
+                        onClick={() => {
+                          const activeTpl = PROGRAM_LIBRARY.find((t) => t.nameEn === program?.nameEn) ?? PROGRAM_LIBRARY[0];
+                          openCalibrationFor(activeTpl);
+                        }}
+                      >
+                        <SlidersHorizontal size={11} /> 1RM
+                      </button>
+                      <button
+                        className="chip"
+                        style={{
+                          padding: '5px 10px',
+                          fontSize: 11,
+                          background: 'rgba(9,11,16,0.7)',
+                          color: '#FFFFFF',
+                          borderColor: 'rgba(255,255,255,0.2)',
+                          backdropFilter: 'blur(8px)',
+                        }}
+                        onClick={() => setSubTab('library')}
+                      >
+                        <Library size={11} /> Switch
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#FFFFFF', lineHeight: 1.15 }}>
+                      {program?.nameEn}
+                    </h2>
+                  </div>
                 </div>
               </div>
-              <h2 style={{ margin: '6px 0 4px', fontSize: 19 }}>{program?.nameEn}</h2>
               <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                {program?.rationaleEn} Every session includes Dynamic Warm-Up, Main Lifts, Optional Mobility, Cardio Finisher &amp; Cool-Down Stretches.
+                {program?.rationaleEn}
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -934,36 +986,70 @@ export const TrainScreen: React.FC<Props> = ({
                   <div
                     key={tpl.id}
                     className={isActive ? 'card card-hero' : 'card card-interactive'}
-                    style={rec.cautionEn ? { borderColor: 'rgba(245,158,11,0.45)' } : undefined}
+                    style={rec.cautionEn ? { borderColor: 'rgba(245,158,11,0.45)', overflow: 'hidden' } : { overflow: 'hidden' }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase' }}>
-                        {tpl.level} · {tpl.daysPerWeek} days/wk · {rec.matchScore}% Match
-                      </span>
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        {rec.badge === 'BEST MATCH' && (
-                          <span style={{ fontSize: 10, fontWeight: 800, color: '#FFFFFF', background: '#1D4ED8', padding: '2px 8px', borderRadius: 99 }}>
-                            BEST MATCH
+                    <div className="photo-cover-wrap">
+                      <img src={getProgramPhoto(tpl.id, tpl.nameEn)} alt={tpl.nameEn} className="photo-cover-img" />
+                      <div className="photo-cover-scrim" />
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: 12,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          zIndex: 2,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <span
+                            className="tabular"
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              color: '#FFFFFF',
+                              background: 'rgba(9,11,16,0.72)',
+                              backdropFilter: 'blur(8px)',
+                              padding: '3px 9px',
+                              borderRadius: 99,
+                              border: '1px solid rgba(255,255,255,0.16)',
+                            }}
+                          >
+                            {tpl.daysPerWeek}d/wk · {rec.matchScore}% Match
                           </span>
-                        )}
-                        {rec.badge === 'RUNNER-UP' && (
-                          <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981', background: 'rgba(16,185,129,0.16)', padding: '2px 8px', borderRadius: 99 }}>
-                            RUNNER-UP
-                          </span>
-                        )}
-                        {rec.badge === 'CAUTION' && (
-                          <span style={{ fontSize: 10, fontWeight: 800, color: '#F59E0B', background: 'rgba(245,158,11,0.16)', padding: '2px 8px', borderRadius: 99 }}>
-                            CAUTION
-                          </span>
-                        )}
-                        {isActive && (
-                          <span style={{ fontSize: 10, fontWeight: 800, color: '#070A0F', background: 'var(--lime)', padding: '2px 8px', borderRadius: 99 }}>
-                            ACTIVE
-                          </span>
-                        )}
+                          <div style={{ display: 'flex', gap: 5 }}>
+                            {rec.badge === 'BEST MATCH' && (
+                              <span style={{ fontSize: 10, fontWeight: 800, color: '#FFFFFF', background: '#1D4ED8', padding: '3px 9px', borderRadius: 99 }}>
+                                BEST MATCH
+                              </span>
+                            )}
+                            {rec.badge === 'RUNNER-UP' && (
+                              <span style={{ fontSize: 10, fontWeight: 800, color: '#FFFFFF', background: '#059669', padding: '3px 9px', borderRadius: 99 }}>
+                                RUNNER-UP
+                              </span>
+                            )}
+                            {rec.badge === 'CAUTION' && (
+                              <span style={{ fontSize: 10, fontWeight: 800, color: '#0B0E14', background: '#F59E0B', padding: '3px 9px', borderRadius: 99 }}>
+                                CAUTION
+                              </span>
+                            )}
+                            {isActive && (
+                              <span style={{ fontSize: 10, fontWeight: 800, color: '#FFFFFF', background: 'rgba(255,255,255,0.22)', backdropFilter: 'blur(8px)', padding: '3px 9px', borderRadius: 99 }}>
+                                ACTIVE
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(255,255,255,0.78)', textTransform: 'uppercase' }}>
+                            {tpl.level}
+                          </div>
+                          <h3 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 900, color: '#FFFFFF', lineHeight: 1.15 }}>
+                            {tpl.nameEn}
+                          </h3>
+                        </div>
                       </div>
                     </div>
-                    <h3 style={{ margin: '6px 0 3px', fontSize: 16 }}>{tpl.nameEn}</h3>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>{tpl.descriptionEn}</div>
 
                     {/* Why it matches this user */}

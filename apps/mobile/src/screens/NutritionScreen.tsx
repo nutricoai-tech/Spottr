@@ -33,6 +33,7 @@ import {
   type PlannedMeal,
 } from '@athleos/shared';
 import { apiRequest } from '../services/api';
+import { getMealPhoto } from '../data/visualMedia';
 import { MacroRings } from '../components/Visuals';
 import { FoodPortionModal } from '../components/FoodPortionModal';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
@@ -544,7 +545,21 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                   </div>
                 </div>
 
-                <div style={{ fontSize: 16, fontWeight: 800, marginTop: 6 }}>{meal.nameEn}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginTop: 8 }}>
+                  <img
+                    src={getMealPhoto(meal.slot)}
+                    alt={meal.nameEn}
+                    style={{
+                      width: 60,
+                      height: 60,
+                      borderRadius: 14,
+                      objectFit: 'cover',
+                      flexShrink: 0,
+                      background: 'var(--bg-elevated)',
+                    }}
+                  />
+                  <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.25 }}>{meal.nameEn}</div>
+                </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
                   {recipe.summary}
                 </div>

@@ -1,7 +1,18 @@
 import React, { useState } from 'react';
-import { Activity, CheckCircle2, Flame, Gift, Lock, Moon, Play, ShoppingBag, Timer, Trophy, Utensils, WifiOff, Zap } from 'lucide-react';
-import { CelebrationModal, MacroRings, MuscleEnergyMap, MuscleTag, ReadinessRing } from '../components/Visuals';
+import {
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  Flame,
+  Gift,
+  Moon,
+  Play,
+  Timer,
+  WifiOff,
+} from 'lucide-react';
+import { CelebrationModal } from '../components/Visuals';
 import { CoachAvatar } from '../components/CoachAvatar';
+import { getMealPhoto, getWorkoutPhoto } from '../data/visualMedia';
 import { apiRequest } from '../services/api';
 
 interface Props {
@@ -20,11 +31,9 @@ export const HomeScreen: React.FC<Props> = ({
   pendingSyncCount,
   onNavigate,
   onStartWorkout,
-  onSyncWearable,
   onRefresh,
 }) => {
   const [celebration, setCelebration] = useState<{ title: string; subtitle: string; badge: string } | null>(null);
-  const [doneQuests, setDoneQuests] = useState<string[]>([]);
   const [claiming, setClaiming] = useState(false);
 
   const readiness = dashboard?.readiness;
@@ -37,7 +46,6 @@ export const HomeScreen: React.FC<Props> = ({
     streakDays: 6,
     xp: 1330,
     level: 6,
-    nextLevelXp: 1500,
     weeklySessionsDone: 3,
     weeklySessionsTarget: 4,
     refeedBonusAvailable: true,
@@ -45,28 +53,24 @@ export const HomeScreen: React.FC<Props> = ({
     cheatMealClaimed: false,
   };
 
-  const kcalPct = targets ? Math.min(100, Math.round((consumed.kcal / targets.caloriesKcal) * 100)) : 0;
-  const proPct = targets ? Math.min(100, Math.round((consumed.proteinG / targets.proteinG) * 100)) : 0;
-  const carbPct = targets ? Math.min(100, Math.round((consumed.carbsG / targets.carbsG) * 100)) : 0;
-  const hustlePct = Math.min(100, Math.round((rewards.weeklySessionsDone / rewards.weeklySessionsTarget) * 100));
-  const xpPct = Math.min(100, Math.round(((rewards.xp % 250) / 250) * 100));
+  const kcalTarget = targets?.caloriesKcal ?? 2400;
+  const proTarget = targets?.proteinG ?? 165;
+  const kcalPct = Math.min(100, Math.round((consumed.kcal / kcalTarget) * 100));
+  const proPct = Math.min(100, Math.round((consumed.proteinG / proTarget) * 100));
+  const readinessScore = readiness?.score ?? 86;
+  const readinessColor =
+    readinessScore >= 75 ? '#10B981' : readinessScore >= 55 ? '#F59E0B' : '#EF4444';
 
-  const claimReward = async (rewardType: 'refeed_250' | 'cheat_meal_pass' | 'daily_quest', questId?: string) => {
+  const claimReward = async (rewardType: 'refeed_250' | 'cheat_meal_pass') => {
     setClaiming(true);
     try {
       const res = await apiRequest<{ message: string; xpEarned: number }>('/v1/rewards/claim', {
         method: 'POST',
         body: JSON.stringify({ rewardType }),
       });
-      if (questId) setDoneQuests((prev) => [...prev, questId]);
       setCelebration({
-        badge: `+${res.xpEarned} HUSTLE XP`,
-        title:
-          rewardType === 'cheat_meal_pass'
-            ? 'Cheat Meal Pass Unlocked!'
-            : rewardType === 'refeed_250'
-              ? '+250 kcal Refeed Added!'
-              : 'Daily Quest Crushed!',
+        badge: `+${res.xpEarned} XP`,
+        title: rewardType === 'cheat_meal_pass' ? 'Cheat Meal Unlocked!' : '+250 kcal Refeed Added!',
         subtitle: res.message,
       });
       onRefresh();
@@ -75,370 +79,312 @@ export const HomeScreen: React.FC<Props> = ({
     }
   };
 
-  const dailyQuests = [
-    { id: 'q-protein', label: `Hit ${targets?.proteinG ?? 164}g Protein`, xp: '+100 XP', color: 'var(--blue)' },
-    { id: 'q-steps', label: 'Crush 8,500+ Steps', xp: '+100 XP', color: '#10B981' },
-    { id: 'q-water', label: 'Drink 3.5L Water', xp: '+100 XP', color: '#A855F7' },
-  ];
+  const workoutImg = getWorkoutPhoto(workout?.titleEn);
+  const mealImg = getMealPhoto(nextMeal?.slot);
+  const coachName = dashboard?.user?.coachName ?? 'Marcus';
+  const remainingPro = Math.max(0, proTarget - consumed.proteinG);
 
   return (
-    <div className="animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '14px 16px 24px' }}>
       {celebration && <CelebrationModal {...celebration} onClose={() => setCelebration(null)} />}
 
-      {/* High-Energy Streak, Level & XP Strip */}
-      <div className="card" style={{ padding: '12px 14px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <div style={{ fontSize: 11, color: 'var(--lime)', fontWeight: 800, letterSpacing: '0.06em' }}>
-              LEVEL {rewards.level} ATHLETE · {rewards.xp.toLocaleString()} XP
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 800 }}>
-              Let&apos;s work, {dashboard?.profile?.displayName ?? 'Champ'}
-            </h1>
+      {/* 1. Minimal Athlete Header */}
+      <div
+        className="stagger-1"
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 2px 0' }}
+      >
+        <div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            {ramadan ? 'Ramadan Schedule' : new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <h1 style={{ margin: '2px 0 0', fontSize: 24, fontWeight: 900, lineHeight: 1.1 }}>
+            {dashboard?.profile?.displayName ?? 'Athlete'}
+          </h1>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span
+            className="tabular"
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              padding: '6px 11px',
+              borderRadius: 999,
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              color: '#F59E0B',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Flame size={13} fill="#F59E0B" /> {rewards.streakDays}d
+          </span>
+          {(offlineMode || pendingSyncCount > 0) && (
             <span
-              className="tabular"
               style={{
-                fontSize: 12,
-                fontWeight: 800,
-                padding: '6px 10px',
+                padding: '6px 9px',
                 borderRadius: 999,
-                background: 'var(--reward-bg)',
-                border: '1px solid var(--reward-border)',
-                color: 'var(--amber)',
+                background: 'rgba(239,68,68,0.14)',
+                color: 'var(--coral)',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 4,
               }}
             >
-              <Flame size={13} /> {rewards.streakDays}d
+              <WifiOff size={13} />
             </span>
-            {offlineMode || pendingSyncCount > 0 ? (
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  padding: '5px 8px',
-                  borderRadius: 999,
-                  background: 'rgba(220,38,38,0.14)',
-                  color: 'var(--coral)',
-                }}
-              >
-                <WifiOff size={12} />
-              </span>
-            ) : null}
-          </div>
-        </div>
-        {/* Clean XP Progress Bar */}
-        <div style={{ height: 6, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 10, overflow: 'hidden' }}>
-          <div
-            style={{
-              width: `${xpPct}%`,
-              height: '100%',
-              background: 'var(--lime)',
-              transition: 'width 0.5s ease',
-            }}
-          />
+          )}
         </div>
       </div>
 
-      {/* Ramadan Banner */}
-      {ramadan && (
+      {/* 2. Full-Bleed Visual Today's Workout Hero */}
+      <div className="photo-hero stagger-1">
+        <img src={workoutImg} alt={workout?.titleEn ?? 'Today Workout'} className="photo-hero-img" />
+        <div className="photo-hero-scrim" />
+        <div className="photo-hero-content">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '4px 10px',
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.14)',
+                backdropFilter: 'blur(8px)',
+                color: '#FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              {ramadan ? <Moon size={11} /> : <Activity size={11} />}
+              {ramadan ? 'Post-Iftar Session' : "Today's Session"}
+            </span>
+            <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.85)' }}>
+              {workout?.estimatedMin ?? 48} min · {workout?.exercises?.length ?? 5} lifts
+            </span>
+          </div>
+
+          <h2 style={{ margin: '0 0 4px', fontSize: 23, fontWeight: 900, lineHeight: 1.15, color: '#FFFFFF' }}>
+            {workout?.titleEn ?? 'Full Body Strength'}
+          </h2>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'rgba(255,255,255,0.78)', lineHeight: 1.4 }}>
+            Warm-up, calibrated %1RM working sets, cardio &amp; cooldown ready.
+          </p>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className="btn btn-lime"
+              style={{ flex: 1, padding: '12px 16px', fontSize: 13.5 }}
+              onClick={() => onStartWorkout(false)}
+            >
+              <Play size={14} fill="currentColor" /> Start Workout
+            </button>
+            <button
+              className="btn"
+              title="30-minute express session"
+              style={{
+                background: 'rgba(255,255,255,0.14)',
+                backdropFilter: 'blur(8px)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255,255,255,0.18)',
+                padding: '12px 13px',
+              }}
+              onClick={() => onStartWorkout(true)}
+            >
+              <Timer size={14} /> 30m
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Clean 3-Metric Daily Insights Row */}
+      <div className="stagger-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+        {/* Readiness */}
+        <button
+          type="button"
+          className="card card-interactive"
+          onClick={() => onNavigate('progress')}
+          style={{ textAlign: 'left', padding: 13, cursor: 'pointer' }}
+        >
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>Readiness</div>
+          <div className="tabular" style={{ fontSize: 22, fontWeight: 800, marginTop: 4, color: readinessColor }}>
+            {readinessScore}
+            <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.75 }}>%</span>
+          </div>
+          <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 8, overflow: 'hidden' }}>
+            <div style={{ width: `${readinessScore}%`, height: '100%', background: readinessColor, borderRadius: 99 }} />
+          </div>
+        </button>
+
+        {/* Calories */}
+        <button
+          type="button"
+          className="card card-interactive"
+          onClick={() => onNavigate('nutrition')}
+          style={{ textAlign: 'left', padding: 13, cursor: 'pointer' }}
+        >
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>Calories</div>
+          <div className="tabular" style={{ fontSize: 19, fontWeight: 800, marginTop: 6 }}>
+            {consumed.kcal}
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>of {kcalTarget}</div>
+          <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 6, overflow: 'hidden' }}>
+            <div style={{ width: `${kcalPct}%`, height: '100%', background: 'var(--lime)', borderRadius: 99 }} />
+          </div>
+        </button>
+
+        {/* Protein */}
+        <button
+          type="button"
+          className="card card-interactive"
+          onClick={() => onNavigate('nutrition')}
+          style={{ textAlign: 'left', padding: 13, cursor: 'pointer' }}
+        >
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>Protein</div>
+          <div className="tabular" style={{ fontSize: 19, fontWeight: 800, marginTop: 6 }}>
+            {consumed.proteinG}g
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>of {proTarget}g</div>
+          <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 6, overflow: 'hidden' }}>
+            <div style={{ width: `${proPct}%`, height: '100%', background: '#10B981', borderRadius: 99 }} />
+          </div>
+        </button>
+      </div>
+
+      {/* 4. Visual Next Meal Card */}
+      {nextMeal && (
         <div
-          className="card-reward"
+          className="card card-interactive stagger-3"
+          onClick={() => onNavigate('nutrition')}
           style={{
-            borderRadius: 16,
-            padding: '12px 14px',
+            padding: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            cursor: 'pointer',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, color: 'var(--amber)', fontSize: 13 }}>
-            <Moon size={15} /> Ramadan &amp; Fasting Mode Active
+          <img
+            src={mealImg}
+            alt={nextMeal.titleEn}
+            style={{
+              width: 68,
+              height: 68,
+              borderRadius: 16,
+              objectFit: 'cover',
+              flexShrink: 0,
+              background: 'var(--bg-elevated)',
+            }}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Next Meal · {nextMeal.slot}
+            </div>
+            <div
+              style={{
+                fontSize: 14.5,
+                fontWeight: 700,
+                marginTop: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {nextMeal.titleEn}
+            </div>
+            <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+              {nextMeal.kcal} kcal · {nextMeal.proteinG}g protein
+            </div>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Suhoor / Iftar / Post-Taraweeh timing · Week-1 heavy volume auto-scaled -15%.
-          </div>
+          <ChevronRight size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
         </div>
       )}
 
-      {/* Alive Coach Push Card */}
-      <div className="card card-hero">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CoachAvatar avatar={dashboard?.profile?.coachAvatar} size={38} online />
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--lime)', lineHeight: 1.1 }}>
-                {dashboard?.profile?.coachName ?? 'Coach Marcus'}
-              </div>
-              <div style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                ONLINE NOW · PUSHING YOU TODAY
-              </div>
-            </div>
+      {/* 5. Concise 1-Line AI Coach Insight */}
+      <div
+        className="card card-interactive stagger-3"
+        onClick={() => onNavigate('coach')}
+        style={{
+          padding: 14,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          cursor: 'pointer',
+        }}
+      >
+        <CoachAvatar
+          name={coachName}
+          personality={dashboard?.user?.coachPersonality ?? 'relentless_motivator'}
+          size={44}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>
+            Coach {coachName} · Live Insight
           </div>
-          <button className="chip active" style={{ padding: '5px 10px', fontSize: 11 }} onClick={() => onNavigate('coach')}>
-            Talk →
-          </button>
+          <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2, lineHeight: 1.38 }}>
+            {readinessScore >= 75
+              ? `Readiness is ${readinessScore}% — green light to push top sets today. ${remainingPro}g protein left.`
+              : `Readiness dipped to ${readinessScore}% — keep 1–2 reps in reserve and prioritize sleep tonight.`}
+          </div>
         </div>
-        <p style={{ margin: '10px 0 0', fontSize: 14, lineHeight: 1.55, color: 'var(--text-primary)', fontWeight: 600 }}>
-          {dashboard?.briefingEn}
-        </p>
+        <ArrowRight size={16} style={{ color: 'var(--lime)', flexShrink: 0 }} />
       </div>
 
-      {/* EARN-IT REWARD VAULT (Cheat Meal Pass + +250 kcal Refeed Bonus) */}
-      <div className="card card-reward">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: 'var(--amber)', letterSpacing: '0.07em' }}>
-            <Gift size={14} /> EARN-IT REWARD VAULT
-          </span>
-          <span className="tabular" style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-primary)' }}>
-            {rewards.weeklySessionsDone} / {rewards.weeklySessionsTarget} Workouts
-          </span>
-        </div>
-
-        {/* Weekly Hustle Bar */}
-        <div style={{ height: 8, borderRadius: 99, background: 'var(--bg-elevated)', marginTop: 10, overflow: 'hidden' }}>
+      {/* 6. Compact Weekly Consistency & Reward Strip */}
+      <div
+        className="card stagger-4"
+        style={{
+          padding: '12px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div
             style={{
-              width: `${hustlePct}%`,
-              height: '100%',
-              background: 'var(--lime)',
-              transition: 'width 0.5s ease',
-            }}
-          />
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginTop: 12 }}>
-          {/* Gift 1: +250 kcal Refeed Bonus */}
-          <div style={{ background: 'var(--bg-surface)', padding: 11, borderRadius: 14, border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)' }}>WORK HARD BONUS</div>
-            <div style={{ fontSize: 14, fontWeight: 800, marginTop: 3 }}>+250 kcal Refeed</div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>+50g carbs · +12g pro</div>
-            <button
-              className={rewards.refeedBonusAvailable ? 'btn btn-lime' : 'btn btn-ghost'}
-              style={{ width: '100%', padding: '7px 8px', fontSize: 11, marginTop: 9 }}
-              disabled={!rewards.refeedBonusAvailable || claiming}
-              onClick={() => claimReward('refeed_250')}
-            >
-              {rewards.refeedBonusAvailable ? 'Claim +250 kcal' : 'Claimed Today ✓'}
-            </button>
-          </div>
-
-          {/* Gift 2: Weekend Cheat Meal Pass */}
-          <div style={{ background: 'var(--bg-surface)', padding: 11, borderRadius: 14, border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--amber)' }}>ZERO-SKIP REWARD</div>
-            <div style={{ fontSize: 14, fontWeight: 800, marginTop: 3 }}>Cheat Meal Pass</div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>Guilt-free +600 kcal</div>
-            {rewards.cheatMealClaimed ? (
-              <button className="btn btn-ghost" style={{ width: '100%', padding: '7px 8px', fontSize: 11, marginTop: 9 }} disabled>
-                Pass Active ✓
-              </button>
-            ) : rewards.cheatMealUnlocked ? (
-              <button
-                className="btn btn-lime"
-                style={{ width: '100%', padding: '7px 8px', fontSize: 11, marginTop: 9 }}
-                disabled={claiming}
-                onClick={() => claimReward('cheat_meal_pass')}
-              >
-                <Trophy size={12} /> Claim Pass!
-              </button>
-            ) : (
-              <button
-                className="btn btn-ghost"
-                style={{ width: '100%', padding: '7px 8px', fontSize: 11, marginTop: 9, color: 'var(--amber)' }}
-                onClick={() => onStartWorkout(false)}
-              >
-                <Lock size={11} /> 1 Lift Left → Go!
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Today's Trusted Workout Hero (Option 1 Jet-Black / Option 3 Royal Cobalt) */}
-      <div className="card-mission">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 11, color: 'var(--hero-sub)', fontWeight: 800, letterSpacing: '0.06em' }}>
-            TODAY&apos;S A-TO-Z SESSION · +180 XP
-          </span>
-          <span className="tabular" style={{ fontSize: 12, color: 'var(--hero-sub)', fontWeight: 600 }}>
-            {workout?.targetDurationMin ?? 60} min · {workout?.exercises?.length ?? 5} lifts
-          </span>
-        </div>
-        <h2 style={{ margin: '6px 0 8px', fontSize: 21, fontWeight: 800, color: 'var(--hero-ink)' }}>
-          {workout?.titleEn ?? 'Upper Power'}
-        </h2>
-        <div style={{ fontSize: 11, color: 'var(--hero-sub)', marginBottom: 14 }}>
-          Warm-Up → Main Lifts → Optional Mobility → Cardio → Cool-Down Stretch
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            className="btn"
-            style={{ flex: 1, padding: 13, background: '#ffffff', color: '#111113', fontWeight: 800 }}
-            onClick={() => onStartWorkout(false)}
-          >
-            <Play size={15} /> Start Session
-          </button>
-          <button
-            className="btn"
-            style={{ padding: '13px 13px', background: 'rgba(255,255,255,0.14)', color: '#ffffff' }}
-            onClick={() => onStartWorkout(true)}
-          >
-            <Timer size={14} /> 30m
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive Daily Hustle Quests */}
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span style={{ fontWeight: 800, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Zap size={15} color="var(--lime)" /> Daily Hustle Quests
-          </span>
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Tap to bank XP</span>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {dailyQuests.map((q) => {
-            const done = doneQuests.includes(q.id);
-            return (
-              <button
-                key={q.id}
-                disabled={done || claiming}
-                onClick={() => claimReward('daily_quest', q.id)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '10px 12px',
-                  borderRadius: 13,
-                  background: done ? 'rgba(16,185,129,0.14)' : 'var(--bg-elevated)',
-                  border: `1px solid ${done ? '#10B981' : 'var(--border-subtle)'}`,
-                  color: 'var(--text-primary)',
-                  cursor: done ? 'default' : 'pointer',
-                  fontWeight: 700,
-                  fontSize: 13,
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CheckCircle2 size={16} color={done ? '#10B981' : q.color} />
-                  {q.label}
-                </span>
-                <span style={{ fontSize: 11, fontWeight: 800, color: done ? '#10B981' : q.color }}>
-                  {done ? 'DONE ✓' : q.xp}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Concentric Macro Rings & Next Meal */}
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <MacroRings kcalPct={kcalPct} proPct={proPct} carbPct={carbPct} />
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
-              <Flame size={15} color="var(--lime)" /> Daily Fuel
-            </div>
-            <div className="tabular" style={{ fontSize: 18, fontWeight: 800, marginTop: 4 }}>
-              {consumed.kcal}{' '}
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                / {targets?.caloriesKcal ?? 2900} kcal
-              </span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8, fontSize: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--blue)', fontWeight: 700 }}>Protein</span>
-                <span className="tabular">{consumed.proteinG} / {targets?.proteinG ?? 164}g</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--amber)', fontWeight: 700 }}>Carbs</span>
-                <span className="tabular">{consumed.carbsG} / {targets?.carbsG ?? 350}g</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--purple)', fontWeight: 700 }}>Fat</span>
-                <span className="tabular">{consumed.fatG} / {targets?.fatG ?? 78}g</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {nextMeal && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: '10px 12px',
-              borderRadius: 14,
-              background: 'var(--bg-elevated)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
+              width: 34,
+              height: 34,
+              borderRadius: 11,
+              background: 'var(--reward-bg)',
+              color: 'var(--amber)',
+              display: 'grid',
+              placeItems: 'center',
             }}
           >
-            <div>
-              <div style={{ fontSize: 10, color: 'var(--lime)', fontWeight: 800, letterSpacing: '0.06em' }}>
-                UP NEXT · {nextMeal.mode.toUpperCase()}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>{nextMeal.nameEn}</div>
-              <div className="tabular" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                {nextMeal.kcal} kcal · {nextMeal.proteinG}g P
-              </div>
-            </div>
-            <button className="btn btn-ghost" style={{ padding: '8px 10px' }} onClick={() => onNavigate('nutrition')}>
-              <Utensils size={14} />
-            </button>
+            <Gift size={16} />
           </div>
-        )}
-      </div>
-
-      {/* Readiness Arc Gauge + Biometrics */}
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <ReadinessRing score={readiness?.readinessScore ?? 84} band={readiness?.readinessBand ?? 'green'} />
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 14 }}>
-              <Activity size={15} color="var(--blue)" /> Recovery &amp; Readiness
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>
+              Weekly Goal · {rewards.weeklySessionsDone}/{rewards.weeklySessionsTarget} Sessions
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
-              <div style={{ background: 'var(--bg-elevated)', padding: '7px 9px', borderRadius: 10 }}>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>SLEEP</div>
-                <div className="tabular" style={{ fontSize: 14, fontWeight: 800 }}>
-                  {((readiness?.sleepMinutes ?? 450) / 60).toFixed(1)}h
-                </div>
-              </div>
-              <div style={{ background: 'var(--bg-elevated)', padding: '7px 9px', borderRadius: 10 }}>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>HRV</div>
-                <div className="tabular" style={{ fontSize: 14, fontWeight: 800 }}>{readiness?.hrvMs ?? 68} ms</div>
-              </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+              {rewards.cheatMealUnlocked && !rewards.cheatMealClaimed
+                ? 'Cheat Meal Pass ready to claim'
+                : 'Hit all weekly sessions to unlock Cheat Meal Pass'}
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button className="btn btn-ghost" style={{ flex: 1, fontSize: 11, padding: '8px 10px' }} onClick={() => onSyncWearable('green')}>
-            Sync Apple Health (Peak)
+        {rewards.cheatMealUnlocked && !rewards.cheatMealClaimed ? (
+          <button
+            className="btn btn-lime"
+            style={{ padding: '7px 11px', fontSize: 11 }}
+            disabled={claiming}
+            onClick={() => claimReward('cheat_meal_pass')}
+          >
+            Claim
           </button>
-          <button className="btn btn-coral" style={{ flex: 1, fontSize: 11, padding: '8px 10px' }} onClick={() => onSyncWearable('red')}>
-            Simulate 4h Poor Sleep
+        ) : rewards.refeedBonusAvailable ? (
+          <button
+            className="btn btn-ghost"
+            style={{ padding: '7px 11px', fontSize: 11 }}
+            disabled={claiming}
+            onClick={() => claimReward('refeed_250')}
+          >
+            +250 kcal
           </button>
-        </div>
-      </div>
-
-      {/* Weekly Muscle Energy Heatmap */}
-      <div className="card">
-        <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>Weekly Muscle Activation</div>
-        <MuscleEnergyMap />
-      </div>
-
-      {/* Quick Actions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-        <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => onNavigate('coach')}>
-          <Zap size={14} color="var(--lime)" /> AI Coach
-        </button>
-        <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => onNavigate('nutrition')}>
-          <ShoppingBag size={14} color="var(--blue)" /> Groceries
-        </button>
-        <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => onNavigate('progress')}>
-          <Activity size={14} color="var(--emerald)" /> Check-In
-        </button>
+        ) : null}
       </div>
     </div>
   );

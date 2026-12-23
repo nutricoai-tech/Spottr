@@ -14,7 +14,7 @@ type ViewState = 'auth' | 'onboarding' | 'app';
 type ThemeMode = 'light' | 'dark';
 
 export const App: React.FC = () => {
-  const [theme, setTheme] = useState<ThemeMode>(() => (localStorage.getItem('athleos_theme') as ThemeMode) || 'light');
+  const [theme, setTheme] = useState<ThemeMode>(() => (localStorage.getItem('athleos_theme_v2') as ThemeMode) || 'dark');
   const [view, setView] = useState<ViewState>(() => (getToken() ? 'app' : 'auth'));
   const [tab, setTab] = useState<Tab>('home');
   const [quickOpen, setQuickOpen] = useState(false);
@@ -32,7 +32,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('athleos_theme', theme);
+    localStorage.setItem('athleos_theme_v2', theme);
   }, [theme]);
 
   const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
