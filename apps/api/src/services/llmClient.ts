@@ -183,7 +183,7 @@ export async function generateLiveLlmReply(params: {
       };
     }
 
-    // Google Gemini — try preferred Flash models, and auto-discover an active Flash model if Google retired one
+    // Google Gemini — prioritize high-RPM Flash models, allow generous output budget for thinking tokens, and retry once on 429/503
     const contents = [
       ...history.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -198,19 +198,32 @@ export async function generateLiveLlmReply(params: {
     const callGeminiModel = async (modelName: string) => {
       const cleanModel = modelName.replace(/^models\//, '');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
-      const resp = await fetch(url, {
+      const payload = JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: {
+          temperature,
+          maxOutputTokens: Math.max(maxTokens, 2048),
+        },
+      });
+
+      let resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: {
-            temperature,
-            maxOutputTokens: Math.max(maxTokens, 768),
-          },
-        }),
+        body: payload,
         signal: controller.signal,
       });
+
+      // Retry once after a brief backoff on transient free-tier rate limits / overload
+      if (resp.status === 429 || resp.status === 503) {
+        await new Promise((r) => setTimeout(r, 1400));
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          signal: controller.signal,
+        });
+      }
 
       if (!resp.ok) {
         const errText = await resp.text().catch(() => '');
@@ -218,9 +231,13 @@ export async function generateLiveLlmReply(params: {
       }
 
       const data: any = await resp.json();
-      const content = String(
-        data?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('\n') ?? '',
+      const rawContent = String(
+        data?.candidates?.[0]?.content?.parts
+          ?.filter((p: any) => !p?.thought)
+          ?.map((p: any) => p?.text ?? '')
+          .join('\n') ?? '',
       ).trim();
+      const content = rawContent.replace(/\*\*(.*?)\*\*/g, '$1').trim();
       if (!content) {
         throw new Error(`gemini (${cleanModel}) returned empty content`);
       }
