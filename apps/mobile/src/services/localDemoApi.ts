@@ -26,7 +26,7 @@ import {
   type TrainingProgram,
 } from '@athleos/shared';
 
-const STATE_KEY = 'athleos_static_demo_state_v3';
+const STATE_KEY = 'athleos_static_demo_state_v4';
 
 interface DemoState {
   user: { id: string; email: string; ramadanModeEnabled: boolean; locale: 'en' | 'ar' };
