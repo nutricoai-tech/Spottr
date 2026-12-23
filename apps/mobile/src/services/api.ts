@@ -19,7 +19,13 @@ function isStaticPublicHost(): boolean {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY);
+  // Auto-clear stale static-demo tokens once connected to the live cloud API
+  if (BASE && token && (!token.includes('.') || token.startsWith('demo-'))) {
+    localStorage.removeItem(TOKEN_KEY);
+    return null;
+  }
+  return token;
 }
 
 export function setToken(token: string | null) {
@@ -41,6 +47,11 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
         ...(options.headers || {}),
       },
     });
+    if (res.status === 401 && BASE && path !== '/v1/auth/login' && path !== '/v1/auth/register') {
+      setToken(null);
+      window.location.reload();
+      throw new Error('Session expired — please sign in again.');
+    }
     if (res.status === 404 && !res.headers.get('content-type')?.includes('application/json')) {
       return handleLocalDemoApi<T>(path, options);
     }
@@ -50,7 +61,7 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
     }
     return data as T;
   } catch (err: any) {
-    if (err instanceof TypeError) {
+    if (!BASE && err instanceof TypeError) {
       return handleLocalDemoApi<T>(path, options);
     }
     throw err;
