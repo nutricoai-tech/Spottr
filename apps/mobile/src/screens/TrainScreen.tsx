@@ -6,11 +6,14 @@ import {
   Calculator,
   Check,
   CloudUpload,
+  Disc3,
   Dumbbell,
   Flame,
   Heart,
   Library,
+  Minus,
   Play,
+  Plus,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -50,6 +53,36 @@ import { apiRequest, enqueueOfflineWorkout, flushOfflineWorkoutQueue, getOffline
 import { MuscleTag } from '../components/Visuals';
 import { buildWorkoutAZPlan } from '../data/workoutPhases';
 import { getProgramPhoto } from '../data/visualMedia';
+import { PlateCalculatorModal, formatPlatesShort } from '../components/PlateCalculator';
+
+const PR_STORAGE_KEY = 'spottr_exercise_prs_v1';
+
+function loadStoredPrs(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(PR_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredPrs(prs: Record<string, number>) {
+  try {
+    localStorage.setItem(PR_STORAGE_KEY, JSON.stringify(prs));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function triggerHaptic(pattern: number | number[]) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignore unsupported browsers
+  }
+}
 
 interface Props {
   userId: string;
@@ -91,7 +124,13 @@ export const TrainScreen: React.FC<Props> = ({
 
   const [loggedSets, setLoggedSets] = useState<WorkoutSet[]>([]);
   const [restSeconds, setRestSeconds] = useState<number>(0);
+  const [restTotalSeconds, setRestTotalSeconds] = useState<number>(0);
+  const [timerSoundOn, setTimerSoundOn] = useState<boolean>(true);
   const [voiceCuesOn, setVoiceCuesOn] = useState<boolean>(() => getVoiceCoachEnabled());
+  const [liveEdits, setLiveEdits] = useState<Record<string, { weightKg: number; reps: number }>>({});
+  const [plateModal, setPlateModal] = useState<{ exerciseId: string; name: string; weightKg: number } | null>(null);
+  const [prRecords, setPrRecords] = useState<Record<string, number>>(() => loadStoredPrs());
+  const [sessionPrIds, setSessionPrIds] = useState<Record<string, number>>({});
   const [summary, setSummary] = useState<WorkoutSession | null>(null);
   const [pendingQueue, setPendingQueue] = useState<WorkoutSession[]>(() => getOfflineQueue());
   const [toast, setToast] = useState<string>('');
@@ -155,21 +194,21 @@ export const TrainScreen: React.FC<Props> = ({
     const id = setInterval(() => {
       setRestSeconds((s) => {
         const next = Math.max(0, s - 1);
-        if (voiceCuesOn) {
-          if (next === 10) {
-            speakCoachCue('10 seconds left. Get back to the bar.');
-          } else if (next === 3 || next === 2 || next === 1) {
-            playAudioCue('tick');
-          } else if (next === 0) {
-            playAudioCue('go');
-            speakCoachCue("Rest is up! Lock in and crush your next set.");
-          }
+        if (next === 10 && voiceCuesOn) {
+          speakCoachCue('10 seconds left. Get back to the bar.');
+        } else if (next === 3 || next === 2 || next === 1) {
+          if (timerSoundOn || voiceCuesOn) playAudioCue('tick');
+          triggerHaptic(35);
+        } else if (next === 0) {
+          if (timerSoundOn || voiceCuesOn) playAudioCue('go');
+          triggerHaptic([120, 60, 180]);
+          if (voiceCuesOn) speakCoachCue("Rest is up! Lock in and crush your next set.");
         }
         return next;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [restSeconds, voiceCuesOn]);
+  }, [restSeconds, voiceCuesOn, timerSoundOn]);
 
   useEffect(() => {
     return () => stopCoachSpeech();
@@ -193,6 +232,10 @@ export const TrainScreen: React.FC<Props> = ({
     setSummary(null);
     setLoggedSets([]);
     setPrBanner('');
+    setSessionPrIds({});
+    setLiveEdits({});
+    setRestSeconds(0);
+    setRestTotalSeconds(0);
     setCheckedDrills({});
     setCardioTimerSec(0);
     setCardioDone(false);
@@ -211,16 +254,31 @@ export const TrainScreen: React.FC<Props> = ({
   const logSetInstant = (exerciseId: string, weightKg: number, reps: number, restSec: number) => {
     const setNum = loggedSets.filter((s) => s.exerciseId === exerciseId).length + 1;
     const e1rm = calculateEstimated1Rm(weightKg, reps);
-    const isPr = setNum === 1 && weightKg >= 60;
+    const prevBest = prRecords[exerciseId] ?? 0;
+    const isPr = weightKg > 0 && reps > 0 && e1rm > prevBest;
+    const deltaKg = prevBest > 0 ? Number((e1rm - prevBest).toFixed(1)) : 0;
     const exName = SEED_EXERCISES.find((e) => e.id === exerciseId)?.nameEn ?? 'Lift';
+
     if (isPr) {
-      setPrBanner(`NEW PR! ${exName} · e1RM ${e1rm} kg`);
+      const nextRecords = { ...prRecords, [exerciseId]: e1rm };
+      setPrRecords(nextRecords);
+      saveStoredPrs(nextRecords);
+      setSessionPrIds((prev) => ({ ...prev, [exerciseId]: e1rm }));
+      setPrBanner(
+        prevBest > 0
+          ? `NEW PR! ${exName} · e1RM ${e1rm} kg (+${deltaKg} kg)`
+          : `BENCHMARK PR! ${exName} · e1RM ${e1rm} kg`,
+      );
+      if (timerSoundOn || voiceCuesOn) playAudioCue('pr');
+      triggerHaptic([90, 45, 130, 45, 220]);
       if (voiceCuesOn) {
-        playAudioCue('pr');
         speakCoachCue(`New personal record on ${exName}! ${weightKg} kilos for ${reps} reps. Estimated one rep max ${e1rm} kilos. Take ${restSec} seconds to recover.`);
       }
-    } else if (voiceCuesOn) {
-      speakCoachCue(`Set ${setNum} logged on ${exName}. ${restSec} seconds rest.`);
+    } else {
+      triggerHaptic(30);
+      if (voiceCuesOn) {
+        speakCoachCue(`Set ${setNum} logged on ${exName}. ${restSec} seconds rest.`);
+      }
     }
 
     const newSet: WorkoutSet = {
@@ -239,6 +297,7 @@ export const TrainScreen: React.FC<Props> = ({
       completedAt: new Date().toISOString(),
     };
     setLoggedSets((prev) => [...prev, newSet]);
+    setRestTotalSeconds(restSec);
     setRestSeconds(restSec);
   };
 
@@ -473,24 +532,67 @@ export const TrainScreen: React.FC<Props> = ({
                 style={{
                   marginTop: 10,
                   padding: '10px 12px',
-                  borderRadius: 12,
-                  background: 'rgba(0, 212, 255, 0.14)',
-                  border: '1px solid var(--blue)',
+                  borderRadius: 14,
+                  background: restSeconds <= 5 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(37, 99, 235, 0.16)',
+                  border: `1px solid ${restSeconds <= 5 ? '#F59E0B' : 'var(--blue)'}`,
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  flexDirection: 'column',
+                  gap: 8,
                 }}
               >
-                <div className="display-font tabular" style={{ fontWeight: 800, color: 'var(--blue)', fontSize: 16 }}>
-                  REST {Math.floor(restSeconds / 60)}:{String(restSeconds % 60).padStart(2, '0')}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Timer size={15} color={restSeconds <= 5 ? '#F59E0B' : 'var(--blue)'} />
+                    <div
+                      className="display-font tabular"
+                      style={{ fontWeight: 900, color: restSeconds <= 5 ? '#F59E0B' : 'var(--blue)', fontSize: 17 }}
+                    >
+                      REST {Math.floor(restSeconds / 60)}:{String(restSeconds % 60).padStart(2, '0')}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      style={{ padding: '5px 7px', fontSize: 11 }}
+                      onClick={() => setTimerSoundOn((v) => !v)}
+                      title={timerSoundOn ? 'Mute timer alerts' : 'Unmute timer alerts'}
+                    >
+                      {timerSoundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      style={{ padding: '5px 8px', fontSize: 11 }}
+                      onClick={() => setRestSeconds((s) => Math.max(0, s - 15))}
+                    >
+                      -15s
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      style={{ padding: '5px 8px', fontSize: 11 }}
+                      onClick={() => {
+                        setRestSeconds((s) => s + 30);
+                        setRestTotalSeconds((t) => Math.max(t, restSeconds + 30));
+                      }}
+                    >
+                      +30s
+                    </button>
+                    <button type="button" className="btn btn-blue" style={{ padding: '5px 10px', fontSize: 11 }} onClick={() => setRestSeconds(0)}>
+                      Skip
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn btn-ghost" style={{ padding: '5px 9px', fontSize: 11 }} onClick={() => setRestSeconds((s) => s + 30)}>
-                    +30s
-                  </button>
-                  <button className="btn btn-blue" style={{ padding: '5px 10px', fontSize: 11 }} onClick={() => setRestSeconds(0)}>
-                    Skip
-                  </button>
+                <div style={{ height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${Math.min(100, Math.round((restSeconds / Math.max(1, restTotalSeconds || restSeconds)) * 100))}%`,
+                      background: restSeconds <= 5 ? '#F59E0B' : 'var(--blue)',
+                      transition: 'width 0.9s linear',
+                    }}
+                  />
                 </div>
               </div>
             )}
@@ -548,37 +650,178 @@ export const TrainScreen: React.FC<Props> = ({
                 const ex = SEED_EXERCISES.find((e) => e.id === prescribed.exerciseId);
                 const doneCount = loggedSets.filter((s) => s.exerciseId === prescribed.exerciseId).length;
                 const complete = doneCount >= prescribed.workingSets;
+                const edit = liveEdits[prescribed.exerciseId] ?? {
+                  weightKg: prescribed.suggestedWeightKg,
+                  reps: prescribed.repMax,
+                };
+                const isBarbellLift =
+                  Boolean(ex?.equipment?.some((eq) => eq.toLowerCase().includes('barbell'))) ||
+                  /squat|bench|deadlift|press|row|good morning|shrug|rdl/i.test(ex?.nameEn ?? '');
+                const hitPr = sessionPrIds[prescribed.exerciseId];
+                const currentBestPr = prRecords[prescribed.exerciseId];
+
+                const updateEdit = (patch: Partial<{ weightKg: number; reps: number }>) => {
+                  setLiveEdits((prev) => ({
+                    ...prev,
+                    [prescribed.exerciseId]: { ...edit, ...patch },
+                  }));
+                };
+
                 return (
                   <div
                     key={`${prescribed.exerciseId}-${idx}`}
                     className="card"
-                    style={{ borderColor: complete ? 'rgba(16,185,129,0.5)' : undefined }}
+                    style={{
+                      borderColor: hitPr
+                        ? 'rgba(245, 158, 11, 0.65)'
+                        : complete
+                          ? 'rgba(16,185,129,0.5)'
+                          : undefined,
+                    }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: 15 }}>{ex?.nameEn ?? prescribed.exerciseId}</div>
-                        <div className="tabular" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          {prescribed.workingSets} sets × {prescribed.repMin}–{prescribed.repMax} reps · RIR {prescribed.targetRir} ·{' '}
-                          <strong style={{ color: 'var(--lime)' }}>{prescribed.suggestedWeightKg} kg</strong>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: 15 }}>{ex?.nameEn ?? prescribed.exerciseId}</span>
+                          {hitPr && (
+                            <span
+                              className="tabular"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                fontSize: 10,
+                                fontWeight: 900,
+                                color: '#0A0C10',
+                                background: 'linear-gradient(135deg, #FBBF24, #F59E0B)',
+                                padding: '2px 7px',
+                                borderRadius: 999,
+                              }}
+                            >
+                              <Trophy size={10} /> PR {hitPr}kg
+                            </span>
+                          )}
                         </div>
+                        <div className="tabular" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                          {prescribed.workingSets} sets × {prescribed.repMin}–{prescribed.repMax} reps · RIR {prescribed.targetRir}
+                          {currentBestPr ? ` · Best e1RM ${currentBestPr}kg` : ''}
+                        </div>
+                        {isBarbellLift && edit.weightKg >= 20 && (
+                          <div className="tabular" style={{ fontSize: 11, color: '#60A5FA', fontWeight: 700, marginTop: 3 }}>
+                            Plates: {formatPlatesShort(edit.weightKg)}
+                          </div>
+                        )}
                         {ex?.cuesEn?.[0] && (
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Cue: {ex.cuesEn[0]}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>Cue: {ex.cuesEn[0]}</div>
                         )}
                       </div>
-                      <button className="btn btn-ghost" style={{ padding: '6px 9px', fontSize: 11 }} onClick={() => swapExerciseInSession(prescribed.exerciseId)}>
-                        <RefreshCw size={12} /> Swap
-                      </button>
+                      <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                        {isBarbellLift && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            style={{ padding: '6px 8px', fontSize: 11 }}
+                            onClick={() =>
+                              setPlateModal({
+                                exerciseId: prescribed.exerciseId,
+                                name: ex?.nameEn ?? prescribed.exerciseId,
+                                weightKg: edit.weightKg,
+                              })
+                            }
+                            title="Open Barbell Plate Calculator"
+                          >
+                            <Disc3 size={12} color="#60A5FA" /> Plates
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: '6px 8px', fontSize: 11 }}
+                          onClick={() => swapExerciseInSession(prescribed.exerciseId)}
+                        >
+                          <RefreshCw size={12} /> Swap
+                        </button>
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                    {/* Live Editable Weight & Reps Steppers */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: 8,
+                        marginTop: 10,
+                        padding: '8px 10px',
+                        borderRadius: 12,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: '4px 7px' }}
+                          onClick={() => updateEdit({ weightKg: Math.max(0, Number((edit.weightKg - 2.5).toFixed(1))) })}
+                          aria-label="Decrease weight"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <div style={{ textAlign: 'center' }}>
+                          <div className="tabular" style={{ fontSize: 14, fontWeight: 900, color: 'var(--lime)' }}>
+                            {edit.weightKg} kg
+                          </div>
+                          <div style={{ fontSize: 9, color: 'var(--text-muted)', fontWeight: 700 }}>WEIGHT</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: '4px 7px' }}
+                          onClick={() => updateEdit({ weightKg: Number((edit.weightKg + 2.5).toFixed(1)) })}
+                          aria-label="Increase weight"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: '4px 7px' }}
+                          onClick={() => updateEdit({ reps: Math.max(1, edit.reps - 1) })}
+                          aria-label="Decrease reps"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <div style={{ textAlign: 'center' }}>
+                          <div className="tabular" style={{ fontSize: 14, fontWeight: 900 }}>
+                            {edit.reps} reps
+                          </div>
+                          <div style={{ fontSize: 9, color: 'var(--text-muted)', fontWeight: 700 }}>REPS</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          style={{ padding: '4px 7px' }}
+                          onClick={() => updateEdit({ reps: edit.reps + 1 })}
+                          aria-label="Increase reps"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
                       <span className="tabular" style={{ fontSize: 12, fontWeight: 700, color: complete ? 'var(--emerald)' : 'var(--text-secondary)' }}>
                         {doneCount} / {prescribed.workingSets} sets logged
                       </span>
                       <button
+                        type="button"
                         className={complete ? 'btn btn-ghost' : 'btn btn-lime'}
-                        onClick={() => logSetInstant(prescribed.exerciseId, prescribed.suggestedWeightKg, prescribed.repMax, prescribed.restSec)}
+                        onClick={() => logSetInstant(prescribed.exerciseId, edit.weightKg, edit.reps, prescribed.restSec)}
                       >
-                        <Check size={14} /> Log Set ({prescribed.suggestedWeightKg}kg × {prescribed.repMax})
+                        <Check size={14} /> Log Set ({edit.weightKg}kg × {edit.reps})
                       </button>
                     </div>
                   </div>
@@ -593,6 +836,23 @@ export const TrainScreen: React.FC<Props> = ({
                 Next: {includeMobility ? 'Mobility Flow' : 'Cardio Finisher'} <ArrowRight size={15} />
               </button>
             </div>
+          )}
+
+          {plateModal && (
+            <PlateCalculatorModal
+              exerciseName={plateModal.name}
+              initialWeightKg={plateModal.weightKg}
+              onApplyWeight={(newKg) =>
+                setLiveEdits((prev) => ({
+                  ...prev,
+                  [plateModal.exerciseId]: {
+                    weightKg: newKg,
+                    reps: prev[plateModal.exerciseId]?.reps ?? 8,
+                  },
+                }))
+              }
+              onClose={() => setPlateModal(null)}
+            />
           )}
 
           {/* PHASE 3: OPTIONAL MOBILITY FLOW */}
