@@ -290,7 +290,7 @@ export const SEED_FOODS: FoodRecord[] = [
   {
     id: 'food-pork-bacon',
     barcode: null,
-    nameEn: 'Pork Bacon (Non-Halal Reference Item)',
+    nameEn: 'Pork Bacon',
     nameAr: 'لحم خنزير مقدد (غير حلال)',
     synonyms: ['bacon', 'pork bacon', 'خنزير'],
     brand: null,
@@ -714,7 +714,7 @@ export const SEED_FOODS: FoodRecord[] = [
   {
     id: 'food-lamb-chops-grilled',
     barcode: null,
-    nameEn: 'Grilled Lamb Chops / Lamb Kebabs (Halal)',
+    nameEn: 'Grilled Lamb Chops / Lamb Kebabs',
     nameAr: 'ريش غنم مشوية / كباب لحم',
     synonyms: ['lamb', 'lamb chops', 'lamb kebab', 'ريش غنم', 'كباب لحم'],
     brand: null,
@@ -984,7 +984,7 @@ export const SEED_FOODS: FoodRecord[] = [
   {
     id: 'food-whey-isolate',
     barcode: null,
-    nameEn: 'Halal Whey Protein Isolate Powder',
+    nameEn: 'Whey Protein Isolate Powder',
     nameAr: 'واي بروتين أيزوليت حلال',
     synonyms: ['whey', 'whey protein', 'protein shake', 'whey isolate', 'واي بروتين'],
     brand: null,

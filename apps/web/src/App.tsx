@@ -103,7 +103,7 @@ const KINETIC_ROW_1 = [
 
 const KINETIC_ROW_2 = [
   { tag: '70+ FOODS', title: 'Raw · Grilled · Boiled · Air-Fried', desc: 'Preparation-specific calories so chicken breast is never guessed.', color: '#E84C22' },
-  { tag: 'GCC & HALAL', title: 'Ramadan Mode Native', desc: 'Auto-shifts meals to Suhoor/Iftar and scales training volume safely.', color: '#059669' },
+  { tag: 'RAMADAN READY', title: 'Ramadan Mode Native', desc: 'Auto-shifts meals to Suhoor/Iftar and scales training volume safely.', color: '#059669' },
   { tag: 'A-TO-Z RECIPES', title: 'Macros, Micros & Steps', desc: 'Hidden-calorie guardrails and checkable step-by-step cooking guides.', color: '#D97706' },
   { tag: 'SUPPLEMENTS', title: 'Creatine & Vitamin Stack', desc: '1-tap daily check-off with timing, dosing, and hydration tracking.', color: '#2563EB' },
   { tag: 'SAFETY FIRST', title: 'Deterministic Guardrails', desc: 'Injury swaps and red-flag safety checks run before every AI reply.', color: '#E84C22' },
@@ -113,14 +113,14 @@ const CHAPTERS = [
   {
     num: 'Onboarding',
     title: 'A 1-on-1 AI interview instead of long forms',
-    desc: 'Your AI coach chats with you about your goals, injuries, Halal rules, and schedule — then builds your exact workout and nutrition plan.',
+    desc: 'Your AI coach chats with you about your goals, injuries, dietary preferences, and schedule — then builds your exact workout and nutrition plan.',
     badge: '60-Second Custom Blueprint',
     color: '#2563EB',
     metric: '100% Personalized',
     previewTitle: 'Coach Marcus · Onboarding Chat',
     previewLines: [
       'Goal locked: Powerbuilding (82kg -> 85kg lean)',
-      'Diet rules: Strict Halal · Peanut-free · UAE macros',
+      'Diet rules: Peanut-free · UAE & GCC macros',
       'Program built: 4-Day Upper/Lower Power + Hypertrophy',
       'Daily Target: 2,640 kcal · 195g P · 285g C · 72g F',
     ],
@@ -128,7 +128,7 @@ const CHAPTERS = [
   {
     num: 'Precision fuel',
     title: 'Exact units, live barcode scanner & A–Z recipes',
-    desc: 'Log raw or cooked foods in any unit, scan grocery barcodes with your camera, and follow exact-calorie Halal recipes.',
+    desc: 'Log raw or cooked foods in any unit, scan grocery barcodes with your camera, and follow exact-calorie recipes.',
     badge: 'MyFitnessPal-Speed + GCC Native',
     color: '#E84C22',
     metric: '0 Hidden Calories',
@@ -1312,7 +1312,7 @@ export const App: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
             <div>
               <h2 className="section-title" style={{ marginBottom: 8 }}>
-                1-tap Halal &amp; Ramadan adaptation.
+                1-tap Ramadan Mode adaptation.
               </h2>
               <p style={{ fontSize: 15, color: ramadanMode ? '#CBD5E1' : 'var(--text-muted)', maxWidth: 600 }}>
                 Flip the live switch to see how Spottr shifts your entire meal schedule, hydration timing, and training

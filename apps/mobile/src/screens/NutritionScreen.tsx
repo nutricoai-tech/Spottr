@@ -417,7 +417,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--emerald)', letterSpacing: '0.06em' }}>
-                HALAL · ALLERGY-SAFE
+                ALLERGY-SAFE
               </span>
               <span className="tabular" style={{ fontSize: 11, fontWeight: 800, color: 'var(--lime)' }}>
                 {kcalRemaining} left

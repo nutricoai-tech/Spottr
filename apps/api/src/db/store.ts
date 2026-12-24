@@ -264,7 +264,7 @@ export class AthleosStore {
           features: [
             '24/7 AI Personal Trainer & Voice Cues',
             'Action-taking workout & meal swaps',
-            'Adaptive 7-day GCC/Halal meal plans + Cook/Order',
+            'Adaptive 7-day GCC meal plans + Cook/Order',
             'Apple HealthKit & Health Connect readiness scaling',
             'Ramadan Mode & Weekly AI Check-Ins',
           ],
@@ -537,7 +537,7 @@ export class AthleosStore {
         id: 'mem-2',
         userId: hamzaId,
         category: 'nutrition',
-        factText: 'Prefers Halal GCC dishes like lean Chicken Machboos and Shish Tawook.',
+        factText: 'Prefers GCC dishes like lean Chicken Machboos and Shish Tawook.',
         source: 'onboarding',
         isActive: true,
         createdAt: new Date().toISOString(),

@@ -127,7 +127,7 @@ export const App: React.FC = () => {
     setFoodNameEn('');
     setFoodNameAr('');
     setFoodBarcode('');
-    setToast('GCC/Halal food item added & audit-logged.');
+    setToast('Regional food item added & audit-logged.');
     await loadData(token);
   };
 
@@ -210,7 +210,7 @@ export const App: React.FC = () => {
                 <div style={{ fontSize: 28, fontWeight: 900, color: '#00B4FF', marginTop: 6 }}>{overview.counts.exercises}</div>
               </div>
               <div style={cardStyle}>
-                <div style={{ fontSize: 12, color: '#9AA8BC' }}>GCC / Halal Foods</div>
+                <div style={{ fontSize: 12, color: '#9AA8BC' }}>GCC & Regional Foods</div>
                 <div style={{ fontSize: 28, fontWeight: 900, color: '#10B981', marginTop: 6 }}>{overview.counts.foods}</div>
               </div>
               <div style={cardStyle}>
@@ -271,7 +271,7 @@ export const App: React.FC = () => {
 
         {section === 'foods' && (
           <>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>GCC, Halal & Regional Food Database</h1>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>GCC & Regional Food Database</h1>
             <div style={{ ...cardStyle, display: 'grid', gridTemplateColumns: '1fr 1fr 90px 90px 140px auto', gap: 10 }}>
               <input style={inputStyle} placeholder="Food Name (EN)" value={foodNameEn} onChange={(e) => setFoodNameEn(e.target.value)} />
               <input style={inputStyle} placeholder="اسم الطعام (AR)" value={foodNameAr} onChange={(e) => setFoodNameAr(e.target.value)} />
@@ -289,7 +289,7 @@ export const App: React.FC = () => {
                     <th style={{ padding: 8 }}>kcal/100g</th>
                     <th style={{ padding: 8 }}>Protein</th>
                     <th style={{ padding: 8 }}>Fiber</th>
-                    <th style={{ padding: 8 }}>Halal</th>
+                    <th style={{ padding: 8 }}>Dietary</th>
                     <th style={{ padding: 8 }}>Barcode</th>
                   </tr>
                 </thead>
@@ -301,7 +301,7 @@ export const App: React.FC = () => {
                       <td style={{ padding: 8 }}>{f.kcalPer100g}</td>
                       <td style={{ padding: 8 }}>{f.proteinPer100g}g</td>
                       <td style={{ padding: 8 }}>{f.fiberPer100g === null ? '— (missing)' : `${f.fiberPer100g}g`}</td>
-                      <td style={{ padding: 8, color: f.halal ? '#10B981' : '#FF5A5F' }}>{f.halal ? 'Halal' : 'Non-Halal'}</td>
+                      <td style={{ padding: 8, color: f.halal ? '#10B981' : '#FF5A5F' }}>{f.halal ? 'Standard' : 'Pork/Other'}</td>
                       <td style={{ padding: 8, color: '#9AA8BC' }}>{f.barcode || '—'}</td>
                     </tr>
                   ))}

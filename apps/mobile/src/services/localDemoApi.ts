@@ -153,7 +153,7 @@ function buildInitialState(name = 'Hamza', email = 'hamza@athleos.ae'): DemoStat
       },
     ],
     memories: [
-      { id: 'mem-1', category: 'diet', fact: 'Strict Halal, no peanuts' },
+      { id: 'mem-1', category: 'diet', fact: 'No peanuts' },
       { id: 'mem-2', category: 'training', fact: 'Prefers 4-day powerbuilding splits (60 min)' },
     ],
     proposals: [],

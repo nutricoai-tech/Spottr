@@ -44,7 +44,7 @@ export const SUPPLEMENT_CATALOG: SupplementItem[] = [
     timing: 'With lunch or dinner',
     tier: 'Tier 1 · Gold Standard',
     benefits: 'Reduces joint inflammation from heavy lifting, supports cardiovascular health, and aids muscle recovery.',
-    howToTake: 'Check the back label for combined EPA + DHA (not just total fish oil). Choose Halal-certified fish gelatin capsules.',
+    howToTake: 'Check the back label for combined EPA + DHA (not just total fish oil). Choose quality fish gelatin capsules.',
     caution: 'Consult a physician if you take blood-thinning medications.',
     defaultInStack: true,
   },
@@ -62,7 +62,7 @@ export const SUPPLEMENT_CATALOG: SupplementItem[] = [
   },
   {
     id: 'supp-whey',
-    name: 'Whey Protein Isolate (Halal)',
+    name: 'Whey Protein Isolate',
     category: 'Protein & Hydration',
     dose: '1 scoop (25–30g protein)',
     timing: 'Post-workout or convenient protein gap filler',

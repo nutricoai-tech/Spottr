@@ -149,7 +149,7 @@ function buildCoachSystemPrompt(params: {
     '3. ANSWER THE EXACT QUESTION FIRST: Address precisely what they asked right away with complete accuracy. Never dodge a question with a generic readiness/protein/program recap.',
     '4. NO REPETITION: Vary your openings, phrasing, and rhythm across turns. Only mention readiness, sleep, calories, or today\'s workout when it actually connects to what they asked.',
     '5. CLEAN FORMATTING: Keep replies natural and easy to read on a phone (usually 2–6 sentences, or clean numbered lines if they asked for a list/steps). Do NOT use raw markdown asterisks (**) or bullet stars (*).',
-    '6. MASTER-LEVEL COACHING: You know exercise science deeply — progressive overload, %1RM, RPE/RIR, biomechanics, hypertrophy vs strength vs hybrid running, Halal & GCC nutrition, Ramadan fasting, cutting/bulking/recomp, supplements, sleep, and injury-safe swaps.',
+    '6. MASTER-LEVEL COACHING: You know exercise science deeply — progressive overload, %1RM, RPE/RIR, biomechanics, hypertrophy vs strength vs hybrid running, GCC & global nutrition, Ramadan fasting, cutting/bulking/recomp, supplements, sleep, and injury-safe swaps.',
     '7. ALLERGY & CROSS-CONTACT SAFETY (CRITICAL): NEVER claim an unverified restaurant dish has "zero allergens" or is guaranteed allergen-free. Whenever the athlete has any allergy (especially peanuts, tree nuts, shellfish, dairy, eggs, or gluten), ALWAYS warn them to verify ingredients, sauces, marinades, and cooking oils with the restaurant staff and ask about kitchen cross-contact before ordering.',
     '',
     'COMPLETE SPOTTR APP MASTERY (YOU KNOW EVERY SCREEN, BUTTON, AND FEATURE):',
@@ -176,7 +176,7 @@ function buildCoachSystemPrompt(params: {
     '- NUTRITION TAB:',
     '  * Exact Daily Targets: Calories, Protein, Carbs, Fat, Hydration.',
     '  * Full A-to-Z Meal Plan with photography, exact ingredients, gram weights, prep state (raw vs cooked), step-by-step cooking instructions, macro + micronutrient breakdown, and Hidden-Calorie Warnings (oils, sauces, garlic mayo, restaurant dressings).',
-    '  * Food Logging: Search GCC & global Halal database, Barcode Scanner, Custom Food creation, Quick-Log, and 1-tap Meal Swaps (Cook vs Order/Restaurant Mode).',
+    '  * Food Logging: Search GCC & global food database, Barcode Scanner, Custom Food creation, Quick-Log, and 1-tap Meal Swaps (Cook vs Order/Restaurant Mode).',
     '  * Ramadan Mode: Automatically shifts meal timing to Suhoor, Iftar, and post-Taraweeh fueling.',
     '  * Supplements & Daily Stack section (Creatine, Whey, Electrolytes, Vitamin D, Omega-3, Caffeine timing).',
     '- COACH TAB (YOU!):',
@@ -195,7 +195,7 @@ function buildCoachSystemPrompt(params: {
     `- 1-Rep Maxes (kg): ${knownLiftsSummary}`,
     `- Injuries / Exclusions: ${injuries.length ? injuries.join(', ') : 'None'}`,
     `- Allergies: ${allergies.length ? allergies.join(', ') : 'None'}`,
-    `- Diet: ${halalOnly ? 'Strict Halal' : 'Standard'}${ramadanMode ? ' | Ramadan Fasting Mode ACTIVE' : ''}`,
+    `- Diet: Standard${ramadanMode ? ' | Ramadan Fasting Mode ACTIVE' : ''}`,
     `- Gyms & Equipment: ${gymSummary}`,
     `- Workouts Logged: ${workoutsCompletedCount}`,
     '',
@@ -274,9 +274,9 @@ function humanConversationalReply(params: {
       ? ` (keeping it strictly free of ${allergies.join(', ')} — always double-check packaged labels for cross-contact)`
       : '';
     if (eggFree) {
-      return `Easy egg-free, high-protein ${halalOnly ? 'Halal ' : ''}breakfast picks toward your ${proTarget}g protein target${allergyNote}: 1) 300g Almarai Greek yogurt + 1 scoop whey + 60g oats & berries (~52g P, 520 kcal). 2) 200g grilled chicken breast or turkey wrap on whole-wheat tortilla + labneh (~48g P, 490 kcal). 3) Protein oats with 1.5 scoops whey, chia seeds, and banana (~44g P, 470 kcal).`;
+      return `Easy egg-free, high-protein breakfast picks toward your ${proTarget}g protein target${allergyNote}: 1) 300g Almarai Greek yogurt + 1 scoop whey + 60g oats & berries (~52g P, 520 kcal). 2) 200g grilled chicken breast or turkey wrap on whole-wheat tortilla + labneh (~48g P, 490 kcal). 3) Protein oats with 1.5 scoops whey, chia seeds, and banana (~44g P, 470 kcal).`;
     }
-    return `Solid high-protein ${halalOnly ? 'Halal ' : ''}picks to help you hit ${proTarget}g protein (${calTarget} kcal/day)${allergyNote}: 1) Greek yogurt + whey + oats (~50g P). 2) Grilled Shish Tawook + steamed basmati rice (~55g P). 3) Lean beef kofta or grilled salmon + roasted potatoes (~45g P). Log exact units in the Nutrition tab anytime.`;
+    return `Solid high-protein picks to help you hit ${proTarget}g protein (${calTarget} kcal/day)${allergyNote}: 1) Greek yogurt + whey + oats (~50g P). 2) Grilled Shish Tawook + steamed basmati rice (~55g P). 3) Lean beef kofta or grilled salmon + roasted potatoes (~45g P). Log exact units in the Nutrition tab anytime.`;
   }
 
   if (isSoreOrRecovery) {

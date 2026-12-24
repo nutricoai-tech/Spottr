@@ -295,7 +295,7 @@ export const OnboardingScreen: React.FC<Props> = ({ onCompleted }) => {
       setIntake(next);
       setStep(4);
       appendCoach(
-        `Perfect — ${sched.trainingDaysPerWeek} days/week (${sched.sessionDurationMin} min sessions) at ${sched.experienceLevel} level. Any injuries/joint pain I should protect, food allergies, or Halal / Ramadan Mode preferences?`,
+        `Perfect — ${sched.trainingDaysPerWeek} days/week (${sched.sessionDurationMin} min sessions) at ${sched.experienceLevel} level. Any injuries/joint pain I should protect, food allergies, or Ramadan Mode preferences?`,
       );
       return;
     }
@@ -305,8 +305,13 @@ export const OnboardingScreen: React.FC<Props> = ({ onCompleted }) => {
       const next = { ...intake, ...life };
       setIntake(next);
       setStep(5);
+      const summaryBits = [
+        life.allergies.length ? `no ${life.allergies.join(', ')}` : 'no allergies',
+        life.injuries.length ? `protect ${life.injuries.join(', ')}` : null,
+        life.ramadanModeEnabled ? 'Ramadan Mode ON' : null,
+      ].filter(Boolean);
       appendCoach(
-        `Noted (${life.dietType.toUpperCase()}${life.allergies.length ? ` · no ${life.allergies.join(', ')}` : ''}${life.ramadanModeEnabled ? ' · Ramadan Mode ON' : ''}). Last thing — how do you want me to coach you every day? Pick a vibe (Angry Drill Sergeant, Hype Motivational, Supportive Friend, Strict Pro, or Science Partner) — you can also rename me!`,
+        `Noted (${summaryBits.join(' · ')}). Last thing — how do you want me to coach you every day? Pick a vibe (Angry Drill Sergeant, Hype Motivational, Supportive Friend, Strict Pro, or Science Partner) — you can also rename me!`,
       );
       return;
     }
@@ -324,7 +329,7 @@ export const OnboardingScreen: React.FC<Props> = ({ onCompleted }) => {
     1: ['Powerbuilding (strength + muscle)', 'Lose fat & keep muscle', 'Bodybuilding hypertrophy', 'Body recomposition'],
     2: ['26, 179cm, 82kg, male', '24, 165cm, 60kg, female', '30, 182cm, 92kg, male'],
     3: ['Intermediate, 4 days, 60 mins', 'Beginner, 3 days, 45 mins', 'Advanced, 5 days, 60 mins'],
-    4: ['Halal, no peanuts, no injuries', 'Halal + Ramadan Mode', 'No allergies, protect shoulders'],
+    4: ['No peanuts, no injuries', 'Enable Ramadan Mode', 'No allergies, protect shoulders'],
     5: ['Angry / Drill Sergeant', 'Hype Motivational', 'Supportive Friend', 'Strict Pro'],
   };
 
