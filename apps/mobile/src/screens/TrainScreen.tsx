@@ -651,11 +651,11 @@ export const TrainScreen: React.FC<Props> = ({
                 const doneCount = loggedSets.filter((s) => s.exerciseId === prescribed.exerciseId).length;
                 const complete = doneCount >= prescribed.workingSets;
                 const edit = liveEdits[prescribed.exerciseId] ?? {
-                  weightKg: prescribed.suggestedWeightKg,
-                  reps: prescribed.repMax,
+                  weightKg: Number(prescribed.suggestedWeightKg ?? 0) || 0,
+                  reps: Number(prescribed.repMax ?? 8) || 8,
                 };
                 const isBarbellLift =
-                  Boolean(ex?.equipment?.some((eq) => eq.toLowerCase().includes('barbell'))) ||
+                  String(ex?.equipment ?? '').toLowerCase().includes('barbell') ||
                   /squat|bench|deadlift|press|row|good morning|shrug|rdl/i.test(ex?.nameEn ?? '');
                 const hitPr = sessionPrIds[prescribed.exerciseId];
                 const currentBestPr = prRecords[prescribed.exerciseId];
