@@ -24,38 +24,58 @@ export const ProgressScreen: React.FC<Props> = ({
 }) => {
   const [weightInput, setWeightInput] = useState('82.1');
   const [checkinResult, setCheckinResult] = useState<any>(null);
+  const [runningCheckIn, setRunningCheckIn] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
   const logWeight = async () => {
-    await apiRequest('/v1/measurements', {
-      method: 'POST',
-      body: JSON.stringify({ weightKg: Number(weightInput) }),
-    });
-    setStatusMsg(`Logged ${weightInput} kg — 7-day trend updated.`);
-    onRefresh();
+    try {
+      await apiRequest('/v1/measurements', {
+        method: 'POST',
+        body: JSON.stringify({ weightKg: Number(weightInput) }),
+      });
+      setStatusMsg(`Logged ${weightInput} kg — 7-day trend updated.`);
+      onRefresh();
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'Could not log weight right now.');
+    }
   };
 
   const runWeeklyCheckIn = async () => {
-    const res = await apiRequest('/v1/checkins/weekly', {
-      method: 'POST',
-      body: JSON.stringify({
-        adherencePct: 88,
-        energyAvg: 4,
-        hungerAvg: 3,
-        sleepAvg: 4,
-        notes: 'Strong week of double progression',
-      }),
-    });
-    setCheckinResult(res.checkIn);
-    onRefresh();
+    if (runningCheckIn) return;
+    setRunningCheckIn(true);
+    setStatusMsg('');
+    try {
+      const res = await apiRequest('/v1/checkins/weekly', {
+        method: 'POST',
+        body: JSON.stringify({
+          energyRating: 4,
+          sleepRating: 4,
+          sorenessRating: 2,
+          mealManageabilityRating: 4,
+          nutritionAdherencePct: 88,
+        }),
+      });
+      const checkIn = res?.checkIn ?? res?.checkin ?? res;
+      setCheckinResult(checkIn);
+      setStatusMsg('Weekly Check-In calculated — review and approve your macro update below.');
+      onRefresh();
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'Weekly Check-In failed — please try again.');
+    } finally {
+      setRunningCheckIn(false);
+    }
   };
 
   const approveCheckIn = async () => {
     if (!checkinResult) return;
-    await apiRequest(`/v1/checkins/${checkinResult.id}/approve`, { method: 'POST' });
-    setStatusMsg('Approved! Weekly calorie & macro targets updated.');
-    setCheckinResult({ ...checkinResult, status: 'approved' });
-    onRefresh();
+    try {
+      await apiRequest(`/v1/checkins/${checkinResult.id}/approve`, { method: 'POST' });
+      setStatusMsg('Approved! Weekly calorie & macro targets updated.');
+      setCheckinResult({ ...checkinResult, status: 'approved' });
+      onRefresh();
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'Could not approve check-in right now.');
+    }
   };
 
   const exportData = async () => {
@@ -123,8 +143,8 @@ export const ProgressScreen: React.FC<Props> = ({
         <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           Deterministic engine evaluates your 7-day trend weight and adherence (≥80% gate) to propose safe calorie adjustments.
         </p>
-        <button className="btn btn-blue" style={{ width: '100%' }} onClick={runWeeklyCheckIn}>
-          Run Weekly Check-In
+        <button type="button" className="btn btn-blue" style={{ width: '100%' }} onClick={runWeeklyCheckIn} disabled={runningCheckIn}>
+          {runningCheckIn ? 'Calculating Check-In...' : 'Run Weekly Check-In'}
         </button>
 
         {checkinResult && (

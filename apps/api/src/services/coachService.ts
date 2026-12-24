@@ -150,6 +150,7 @@ function buildCoachSystemPrompt(params: {
     '4. NO REPETITION: Vary your openings, phrasing, and rhythm across turns. Only mention readiness, sleep, calories, or today\'s workout when it actually connects to what they asked.',
     '5. CLEAN FORMATTING: Keep replies natural and easy to read on a phone (usually 2–6 sentences, or clean numbered lines if they asked for a list/steps). Do NOT use raw markdown asterisks (**) or bullet stars (*).',
     '6. MASTER-LEVEL COACHING: You know exercise science deeply — progressive overload, %1RM, RPE/RIR, biomechanics, hypertrophy vs strength vs hybrid running, Halal & GCC nutrition, Ramadan fasting, cutting/bulking/recomp, supplements, sleep, and injury-safe swaps.',
+    '7. ALLERGY & CROSS-CONTACT SAFETY (CRITICAL): NEVER claim an unverified restaurant dish has "zero allergens" or is guaranteed allergen-free. Whenever the athlete has any allergy (especially peanuts, tree nuts, shellfish, dairy, eggs, or gluten), ALWAYS warn them to verify ingredients, sauces, marinades, and cooking oils with the restaurant staff and ask about kitchen cross-contact before ordering.',
     '',
     'COMPLETE SPOTTR APP MASTERY (YOU KNOW EVERY SCREEN, BUTTON, AND FEATURE):',
     '- Bottom Navigation Tabs: Home | Train | Nutrition | Coach | Progress.',
@@ -249,13 +250,38 @@ function humanConversationalReply(params: {
   calTarget: number;
   proTarget: number;
   programName: string;
+  allergies?: string[];
+  halalOnly?: boolean;
 }): string {
-  const { personality, coachName, athleteName, message, readyScore, sleepHrs, calTarget, proTarget, programName } = params;
+  const { personality, coachName, athleteName, message, readyScore, sleepHrs, calTarget, proTarget, programName, allergies = [], halalOnly = true } = params;
   const lower = message.toLowerCase();
   const isTiredOrSkip = /tired|exhausted|skip|lazy|don'?t feel|no energy|busy|stressed|hard day/.test(lower);
   const isHypeOrMotivate = /motivat|hype|pump|ready|let'?s go|crush|pr\b|heavy/.test(lower);
   const isCheatOrReward = /cheat\s*meal|reward|bonus|extra\s*cal|gift|earned/.test(lower);
   const isGreeting = /^(hi|hey|hello|yo|sup|what'?s up|good morning|good evening)\b/.test(lower);
+  const isWarmup = /warm.?up|ramp.?up|squat.*warm|bench.*warm|deadlift.*warm|before.*squat|before.*bench/.test(lower);
+  const isBreakfastOrFood = /breakfast|egg.?free|no eggs?|without eggs?|meal idea|high.?protein.*meal|what should i eat|snack idea/.test(lower);
+  const isSoreOrRecovery = /sore|doms|recover|deload|sleep/.test(lower);
+
+  if (isWarmup) {
+    const lift = /squat/.test(lower) ? 'squats' : /bench/.test(lower) ? 'bench press' : /deadlift/.test(lower) ? 'deadlifts' : 'your main compound lift';
+    return `${athleteName}, here is your exact warm-up for ${lift}: 1) 4 min light incline walk or bike to raise core temp. 2) 2 min targeted mobility (ankle rocks, 90/90 hip openers, and bodyweight squats or band pull-aparts). 3) Specific bar ramp-up: empty bar x 10, 50% working weight x 5, 70% x 3, 85% x 1 — zero fatigue, crisp bar speed — then hit your working sets on ${programName}.`;
+  }
+
+  if (isBreakfastOrFood) {
+    const eggFree = /egg.?free|no eggs?|without eggs?/.test(lower);
+    const allergyNote = allergies.length
+      ? ` (keeping it strictly free of ${allergies.join(', ')} — always double-check packaged labels for cross-contact)`
+      : '';
+    if (eggFree) {
+      return `Easy egg-free, high-protein ${halalOnly ? 'Halal ' : ''}breakfast picks toward your ${proTarget}g protein target${allergyNote}: 1) 300g Almarai Greek yogurt + 1 scoop whey + 60g oats & berries (~52g P, 520 kcal). 2) 200g grilled chicken breast or turkey wrap on whole-wheat tortilla + labneh (~48g P, 490 kcal). 3) Protein oats with 1.5 scoops whey, chia seeds, and banana (~44g P, 470 kcal).`;
+    }
+    return `Solid high-protein ${halalOnly ? 'Halal ' : ''}picks to help you hit ${proTarget}g protein (${calTarget} kcal/day)${allergyNote}: 1) Greek yogurt + whey + oats (~50g P). 2) Grilled Shish Tawook + steamed basmati rice (~55g P). 3) Lean beef kofta or grilled salmon + roasted potatoes (~45g P). Log exact units in the Nutrition tab anytime.`;
+  }
+
+  if (isSoreOrRecovery) {
+    return `${athleteName}, with ${sleepHrs}h sleep and ${readyScore}/100 readiness: keep protein locked at ${proTarget}g, drink 3L+ water with electrolytes, and do 10–15 min of light walking plus Phase 3 mobility. If soreness is 4–5/5 in today's target muscle, trim 1 set per lift or tap the 30m Express session instead of skipping.`;
+  }
 
   if (isCheatOrReward) {
     if (personality === 'drill_sergeant') {
@@ -495,6 +521,13 @@ export async function handleCoachPrompt(params: {
         : `${prefix}I can switch your active program to ${hotel.name} right now and adapt all movements to your available equipment.`;
   } else if (/restaurant|eating out|order|craving|مطعم|أطلب|وجبة بديلة|replace.*meal/.test(lower) && mealPlan) {
     const todayMeal = mealPlan.days[0]?.meals[1];
+    const userAllergies = profile?.allergies ?? [];
+    const allergyWarningEn = userAllergies.length
+      ? ` Safety warning: because you have a ${userAllergies.join(', ')} allergy, restaurant kitchens can use hidden oils, marinades, or shared grills — always verify ingredients and cross-contact with staff before ordering.`
+      : ' Always confirm sauces, marinades, and cooking oils with restaurant staff.';
+    const allergyWarningAr = userAllergies.length
+      ? ` تنبيه أمان: نظراً لوجود حساسية (${userAllergies.join('، ')}) لديك، تأكد دائماً مع المطعم من المكونات والتتبيلات والزيوت ومنع التلوث المتبادل قبل الطلب.`
+      : '';
     proposal = store.upsert<CoachActionProposal>(
       'coach_proposals',
       {
@@ -505,8 +538,8 @@ export async function handleCoachPrompt(params: {
         titleAr: 'إنقاذ الماكروز في المطعم (خيار خليجي عالي البروتين)',
         currentStateSummary: todayMeal ? `${todayMeal.nameEn} (${todayMeal.kcal} kcal)` : 'Planned Meal',
         proposedStateSummary: 'Double Grilled Shish Tawook + Steamed Rice (No Garlic Mayo) — ~640 kcal, 58g Protein',
-        explanationEn: `Matches your remaining protein target (${targets?.proteinG ?? 160}g/day) and strictly excludes your allergies (${profile?.allergies.join(', ') || 'none'}).`,
-        explanationAr: `يطابق هدف البروتين اليومي (${targets?.proteinG ?? 160} جم) ويستبعد جميع الحساسيات لديك.`,
+        explanationEn: `Matches your remaining protein target (${targets?.proteinG ?? 160}g/day).${allergyWarningEn}`,
+        explanationAr: `يطابق هدف البروتين اليومي (${targets?.proteinG ?? 160} جم).${allergyWarningAr}`,
         expectedEffectEn: 'Switch today’s meal to Order Mode and auto-balance dinner macros.',
         expectedEffectAr: 'تحويل وجبة اليوم لوضع الطلب وموازنة باقي السعرات تلقائياً.',
         payload: { planId: mealPlan.id, dayIndex: 0, mealId: todayMeal?.id, mode: 'order' },
@@ -517,8 +550,8 @@ export async function handleCoachPrompt(params: {
     );
     replyContent =
       locale === 'ar'
-        ? `${prefix}أفضل خيار لك الآن في المطعم: دبل شيش طاووق مشوي مع أرز أبيض بدون ثومية (حوالي ٦٤٠ سعرة و٥٨ جم بروتين). وافق على البطاقة لتحويل وجبة اليوم لوضع الطلب.`
-        : `${prefix}Best restaurant move right now: Double Grilled Shish Tawook + steamed basmati rice (skip garlic mayo) — ~640 kcal & 58g protein, zero allergens. Approve below to switch today’s meal to Order Mode.`;
+        ? `${prefix}خيار قوي في المطعم: دبل شيش طاووق مشوي مع أرز أبيض بدون ثومية (حوالي ٦٤٠ سعرة و٥٨ جم بروتين).${allergyWarningAr} وافق على البطاقة أدناه لتحويل وجبة اليوم لوضع الطلب.`
+        : `${prefix}Strong restaurant pick: Double Grilled Shish Tawook + steamed basmati rice (skip garlic mayo) — ~640 kcal & 58g protein.${allergyWarningEn} Approve below to switch today’s meal to Order Mode.`;
   } else if (/remember|dislike|hate|تذكر|لا أحب/.test(lower)) {
     const fact = message.replace(/^(please\s+)?(remember|تذكر)\s*/i, '').trim();
     proposal = store.upsert<CoachActionProposal>(
@@ -673,6 +706,8 @@ export async function handleCoachPrompt(params: {
             calTarget,
             proTarget,
             programName: program?.nameEn ?? 'Spottr Upper / Lower 4-Day Aesthetic',
+            allergies: profile?.allergies ?? [],
+            halalOnly: profile?.dietType === 'halal',
           });
   }
 

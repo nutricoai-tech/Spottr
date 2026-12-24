@@ -1214,6 +1214,14 @@ export function buildServer(options: { dbPath?: string } = {}) {
 
   app.post('/v1/checkins/weekly', { preHandler: [requireAuth] }, async (req, reply) => {
     const uid = req.auth!.sub;
+    const raw = (req.body as Record<string, any>) ?? {};
+    const normalized = {
+      energyRating: Number(raw.energyRating ?? raw.energyAvg ?? 4),
+      sleepRating: Number(raw.sleepRating ?? raw.sleepAvg ?? 4),
+      sorenessRating: Number(raw.sorenessRating ?? raw.hungerAvg ?? 2),
+      mealManageabilityRating: Number(raw.mealManageabilityRating ?? 4),
+      nutritionAdherencePct: Number(raw.nutritionAdherencePct ?? raw.adherencePct ?? 88),
+    };
     const body = z
       .object({
         energyRating: z.number().int().min(1).max(5),
@@ -1222,7 +1230,7 @@ export function buildServer(options: { dbPath?: string } = {}) {
         mealManageabilityRating: z.number().int().min(1).max(5),
         nutritionAdherencePct: z.number().int().min(0).max(100).default(88),
       })
-      .safeParse(req.body);
+      .safeParse(normalized);
     if (!body.success) return reply.status(400).send({ error: 'Invalid check-in' });
 
     const profile = store.getProfile(uid);

@@ -221,56 +221,63 @@ export const CoachScreen: React.FC<Props> = ({
   return (
     <div className="animate-in" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
       {/* Live Human Coach Identity Header */}
-      <div className="card card-hero" style={{ padding: 14 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-            <CoachAvatar avatar={persona.coachAvatar} size={48} online />
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="display-font" style={{ fontWeight: 800, fontSize: 17 }}>
-                  {persona.coachName}
-                </span>
-                <span
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 800,
-                    padding: '2px 7px',
-                    borderRadius: 99,
-                    background: `${activePersonalityMeta.color}22`,
-                    color: activePersonalityMeta.color,
-                    border: `1px solid ${activePersonalityMeta.color}55`,
-                  }}
-                >
-                  {activePersonalityMeta.label}
-                </span>
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-                {activePersonalityMeta.statusLine}
-              </div>
+      <div className="card card-hero" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <CoachAvatar avatar={persona.coachAvatar} size={44} online />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className="display-font" style={{ fontWeight: 800, fontSize: 16 }}>
+                {persona.coachName}
+              </span>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: 99,
+                  background: `${activePersonalityMeta.color}22`,
+                  color: activePersonalityMeta.color,
+                  border: `1px solid ${activePersonalityMeta.color}55`,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {activePersonalityMeta.label}
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {activePersonalityMeta.statusLine}
             </div>
           </div>
+        </div>
 
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button
-              className={`chip ${voiceOn ? 'active' : ''}`}
-              style={{ padding: '6px 9px' }}
-              onClick={toggleVoice}
-              title="Toggle Hands-Free Spoken Coach Replies"
-            >
-              {voiceOn ? <Volume2 size={13} /> : <VolumeX size={13} />} {voiceOn ? 'Voice' : 'Muted'}
-            </button>
-            <button
-              className={`chip ${showStudio ? 'active' : ''}`}
-              style={{ padding: '6px 10px' }}
-              onClick={() => setShowStudio((s) => !s)}
-              title="Coach Settings: Name, Photo & Personality"
-            >
-              <SlidersHorizontal size={13} /> Settings
-            </button>
-            <button className={`chip ${showMemories ? 'active' : ''}`} style={{ padding: '6px 9px' }} onClick={() => setShowMemories((m) => !m)} title="Coach Memory">
-              <Brain size={13} /> {memories.length}
-            </button>
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, width: '100%' }}>
+          <button
+            type="button"
+            className={`chip ${voiceOn ? 'active' : ''}`}
+            style={{ padding: '7px 6px', fontSize: 11, justifyContent: 'center', minWidth: 0, whiteSpace: 'nowrap' }}
+            onClick={toggleVoice}
+            title="Toggle Hands-Free Spoken Coach Replies"
+          >
+            {voiceOn ? <Volume2 size={13} /> : <VolumeX size={13} />} {voiceOn ? 'Voice' : 'Muted'}
+          </button>
+          <button
+            type="button"
+            className={`chip ${showStudio ? 'active' : ''}`}
+            style={{ padding: '7px 6px', fontSize: 11, justifyContent: 'center', minWidth: 0, whiteSpace: 'nowrap' }}
+            onClick={() => setShowStudio((s) => !s)}
+            title="Coach Settings: Name, Photo & Personality"
+          >
+            <SlidersHorizontal size={13} /> Settings
+          </button>
+          <button
+            type="button"
+            className={`chip ${showMemories ? 'active' : ''}`}
+            style={{ padding: '7px 6px', fontSize: 11, justifyContent: 'center', minWidth: 0, whiteSpace: 'nowrap' }}
+            onClick={() => setShowMemories((m) => !m)}
+            title="Coach Memory"
+          >
+            <Brain size={13} /> Memory ({memories.length})
+          </button>
         </div>
       </div>
 
@@ -419,7 +426,7 @@ export const CoachScreen: React.FC<Props> = ({
                 }}
               >
                 <span>
-                  <strong style={{ color: 'var(--lime)' }}>[{mem.category}]</strong> {mem.fact}
+                  <strong style={{ color: 'var(--lime)' }}>[{mem.category}]</strong> {mem.factText || (mem as any).fact}
                 </span>
                 <button className="btn btn-coral" style={{ padding: '4px 7px' }} onClick={() => deleteMemory(mem.id)}>
                   <Trash2 size={12} />
@@ -433,8 +440,12 @@ export const CoachScreen: React.FC<Props> = ({
       {/* Chat Messages */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
         {messages.map((msg) => {
-          const proposal = proposals.find((p) => p.id === msg.actionProposalId) || msg.actionProposal;
+          const embedded = msg.proposal || (msg as any).actionProposal;
+          const proposal = embedded?.id
+            ? proposals.find((p) => p.id === embedded.id) || embedded
+            : proposals.find((p) => p.id === (msg as any).actionProposalId);
           const isUser = msg.role === 'user';
+          const isSafety = Boolean(msg.safetyTriggered || (msg as any).safetyFlagged);
           return (
             <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
@@ -444,7 +455,7 @@ export const CoachScreen: React.FC<Props> = ({
                     maxWidth: '82%',
                     background: isUser ? 'var(--lime)' : 'var(--bg-surface)',
                     color: isUser ? 'var(--lime-ink)' : 'var(--text-primary)',
-                    border: msg.safetyFlagged ? '1px solid var(--coral)' : '1px solid var(--border-subtle)',
+                    border: isSafety ? '1px solid var(--coral)' : '1px solid var(--border-subtle)',
                     borderRadius: isUser ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
                     padding: '10px 13px',
                     fontSize: 13,
@@ -487,7 +498,7 @@ export const CoachScreen: React.FC<Props> = ({
                       </button>
                     </div>
                   )}
-                  {msg.safetyFlagged && (
+                  {isSafety && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--coral)', fontWeight: 800, marginBottom: 6 }}>
                       <ShieldAlert size={14} /> SAFETY GUARDRAIL
                     </div>
@@ -505,14 +516,18 @@ export const CoachScreen: React.FC<Props> = ({
                     {proposal.status === 'pending' ? `${persona.coachName.toUpperCase()} PROPOSES AN EDIT` : `ACTION ${proposal.status.toUpperCase()}`}
                   </div>
                   <div style={{ fontWeight: 800, fontSize: 14, marginTop: 4 }}>{proposal.titleEn}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{proposal.summaryEn}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{proposal.rationaleEn}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                    {proposal.proposedStateSummary || (proposal as any).summaryEn}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                    {proposal.explanationEn || (proposal as any).rationaleEn}
+                  </div>
                   {proposal.status === 'pending' && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                      <button className="btn btn-lime" style={{ flex: 1 }} onClick={() => resolveProposal(proposal.id, 'approved')}>
+                      <button type="button" className="btn btn-lime" style={{ flex: 1 }} onClick={() => resolveProposal(proposal.id, 'approved')}>
                         <CheckCircle2 size={14} /> Approve &amp; Apply
                       </button>
-                      <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => resolveProposal(proposal.id, 'rejected')}>
+                      <button type="button" className="btn btn-ghost" style={{ flex: 1 }} onClick={() => resolveProposal(proposal.id, 'rejected')}>
                         <XCircle size={14} /> Reject
                       </button>
                     </div>
