@@ -113,7 +113,7 @@ const CHAPTERS = [
   {
     num: 'Onboarding',
     title: 'A 1-on-1 AI interview instead of long forms',
-    desc: 'Right after signup, your named AI coach interviews you about your body, injuries, Halal rules, schedule, and personality preference, then builds your exact training split and daily macros.',
+    desc: 'Your AI coach chats with you about your goals, injuries, Halal rules, and schedule — then builds your exact workout and nutrition plan.',
     badge: '60-Second Custom Blueprint',
     color: '#2563EB',
     metric: '100% Personalized',
@@ -128,7 +128,7 @@ const CHAPTERS = [
   {
     num: 'Precision fuel',
     title: 'Exact units, live barcode scanner & A–Z recipes',
-    desc: 'Search 70+ preparation-specific foods (raw, grilled, boiled, air-fried, pan-fried), scan any grocery barcode live with your camera, log in g/kg/lb/cups/tbsp, and cook exact-calorie recipes.',
+    desc: 'Log raw or cooked foods in any unit, scan grocery barcodes with your camera, and follow exact-calorie Halal recipes.',
     badge: 'MyFitnessPal-Speed + GCC Native',
     color: '#E84C22',
     metric: '0 Hidden Calories',
@@ -143,7 +143,7 @@ const CHAPTERS = [
   {
     num: 'Complete workouts',
     title: 'Full 5-phase A–Z training sessions',
-    desc: 'Never walk into the gym guessing. Every trusted workout includes Dynamic Warm-Up, Main Lifts with double progression & rest timers, Optional Mobility, Post-Workout Cardio, and Static Cool-Down.',
+    desc: 'Never guess in the gym. Every session guides you through warm-up, main lifts with rest timers, cardio, and stretching.',
     badge: 'Warm-Up -> Lifts -> Cardio -> Stretch',
     color: '#059669',
     metric: '5 Structured Phases',
@@ -158,7 +158,7 @@ const CHAPTERS = [
   {
     num: 'Earned rewards',
     title: 'Proactive coach push & earned cheat meals',
-    desc: 'Stay locked in with streaks, athlete XP levels, daily hustle quests, a +250 kcal Refeed Bonus, and an unlockable Weekend Cheat Meal Pass (+600 kcal) once you complete your weekly sessions.',
+    desc: 'Stay consistent with streaks, daily quests, and an unlockable Weekend Cheat Meal Pass once you finish your weekly workouts.',
     badge: 'Gamified Discipline',
     color: '#D97706',
     metric: '4/4 Sessions = Unlocked',
