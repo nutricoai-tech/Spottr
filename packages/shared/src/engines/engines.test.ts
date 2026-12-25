@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   SEED_EXERCISES,
   SEED_FOODS,
+  VERIFIED_RESTAURANT_CHAINS,
+  VERIFIED_RESTAURANT_ITEMS,
   buildScanResultFromMenuSelections,
   calculateBmr,
   getChainMenuItems,
@@ -347,5 +349,17 @@ describe('Readiness & Pre-LLM Safety Guardrail Engines', () => {
       (result!.totals.proteinG * 4) + (result!.totals.carbsG * 4) + (result!.totals.fatG * 9),
     );
     expect(Math.abs(result!.totals.kcal - expectedKcal)).toBeLessThanOrEqual(1);
+
+    // Every single one of the 52 verified chains must have >= 10 official menu items and zero duplicate IDs
+    const ids = new Set<string>();
+    for (const item of VERIFIED_RESTAURANT_ITEMS) {
+      expect(ids.has(item.id)).toBe(false);
+      ids.add(item.id);
+      expect(item.kcal).toBe(Math.round(item.proteinG * 4 + item.carbsG * 4 + item.fatG * 9));
+    }
+    for (const chain of VERIFIED_RESTAURANT_CHAINS) {
+      const menu = getChainMenuItems(chain.id);
+      expect(menu.length, `Chain ${chain.name} (${chain.id}) has only ${menu.length} items`).toBeGreaterThanOrEqual(10);
+    }
   });
 });

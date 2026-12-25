@@ -1,3 +1,7 @@
+import { EXTRA_MENU_ITEMS_PART1 } from './restaurantMenusPart1.js';
+import { EXTRA_MENU_ITEMS_PART2 } from './restaurantMenusPart2.js';
+import { EXTRA_MENU_ITEMS_PART3 } from './restaurantMenusPart3.js';
+
 export type RestaurantCategory =
   | 'burgers_chicken'
   | 'healthy_bowls'
@@ -147,7 +151,7 @@ export const VERIFIED_RESTAURANT_CHAINS: VerifiedRestaurantChain[] = [
 
 const CHAIN_MAP = new Map(VERIFIED_RESTAURANT_CHAINS.map((c) => [c.id, c]));
 
-type RawMenuTuple = [
+export type RawMenuTuple = [
   id: string,
   chainId: string,
   name: string,
@@ -478,7 +482,12 @@ const RAW_MENU_ITEMS: RawMenuTuple[] = [
   ['yo-chicken-katsu-roll', 'yo_sushi', 'Chicken Katsu Roll (6 pcs)', ['katsu roll', 'sushi roll'], 'main', '1 plate (6 pcs)', 16, 48, 12, 2, 780, ['gluten', 'egg', 'soy', 'sesame']],
 ];
 
-export const VERIFIED_RESTAURANT_ITEMS: VerifiedRestaurantItem[] = RAW_MENU_ITEMS.map(makeItem);
+export const VERIFIED_RESTAURANT_ITEMS: VerifiedRestaurantItem[] = [
+  ...RAW_MENU_ITEMS,
+  ...EXTRA_MENU_ITEMS_PART1,
+  ...EXTRA_MENU_ITEMS_PART2,
+  ...EXTRA_MENU_ITEMS_PART3,
+].map(makeItem);
 
 // Common combo meal expansions so saying "KFC Zinger Box" or "Big Mac Meal" produces an accurate itemized receipt
 const COMBO_EXPANSIONS: Array<{
