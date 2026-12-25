@@ -37,6 +37,7 @@ import { getMealPhoto } from '../data/visualMedia';
 import { MacroRings } from '../components/Visuals';
 import { FoodPortionModal } from '../components/FoodPortionModal';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
+import { SnapPlateModal } from '../components/SnapPlateModal';
 import {
   ALL_RECIPES_LIBRARY,
   RECIPE_CATEGORIES,
@@ -119,6 +120,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
   const [results, setResults] = useState<FoodRecord[]>([]);
   const [selectedFood, setSelectedFood] = useState<{ food: FoodRecord; source: 'search' | 'barcode' } | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [plateScannerOpen, setPlateScannerOpen] = useState(false);
   const [nlInput, setNlInput] = useState('');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -532,6 +534,66 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           </button>
         </div>
       </div>
+
+      {/* Snap-Your-Plate Restaurant AI Quick Banner */}
+      <button
+        type="button"
+        onClick={() => setPlateScannerOpen(true)}
+        style={{
+          width: '100%',
+          marginBottom: 10,
+          padding: '11px 13px',
+          borderRadius: 16,
+          border: '1px solid rgba(37, 99, 235, 0.35)',
+          background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(14, 165, 233, 0.08))',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          cursor: 'pointer',
+          textAlign: 'left',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 11,
+              background: 'linear-gradient(135deg, #2563EB, #0EA5E9)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              flexShrink: 0,
+            }}
+          >
+            <Camera size={17} />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+              Snap-Your-Plate AI
+              <span
+                style={{
+                  fontSize: 9,
+                  fontWeight: 800,
+                  padding: '2px 6px',
+                  borderRadius: 999,
+                  background: 'rgba(16,185,129,0.18)',
+                  color: '#10B981',
+                }}
+              >
+                50+ CHAINS
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+              Eating out? Snap a photo or type KFC, McDonald's, Al Baik & more for official macros
+            </div>
+          </div>
+        </div>
+        <ChevronRight size={16} style={{ opacity: 0.65, flexShrink: 0 }} />
+      </button>
 
       {/* Sub-navigation (3x2 grid for clean zero-clipping phone layout) */}
       <div className="segmented" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
@@ -1190,14 +1252,24 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
               <span style={{ fontSize: 13, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Search size={14} color="var(--lime)" /> Search Food Database
               </span>
-              <button
-                type="button"
-                className="btn btn-blue"
-                style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                onClick={() => setScannerOpen(true)}
-              >
-                <Camera size={13} /> Scan Barcode
-              </button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={() => setPlateScannerOpen(true)}
+                >
+                  <Sparkles size={13} /> Snap Plate
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-blue"
+                  style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  onClick={() => setScannerOpen(true)}
+                >
+                  <Camera size={13} /> Barcode
+                </button>
+              </div>
             </div>
 
             <input
@@ -1799,6 +1871,17 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           onBarcodeDetected={handleBarcodeDetected}
         />
       )}
+
+      <SnapPlateModal
+        open={plateScannerOpen}
+        defaultMealSlot={mealSlot}
+        onClose={() => setPlateScannerOpen(false)}
+        onLogged={(summaryText) => {
+          setToast(summaryText);
+          setTimeout(() => setToast(''), 4000);
+          onRefresh();
+        }}
+      />
     </div>
   );
 };

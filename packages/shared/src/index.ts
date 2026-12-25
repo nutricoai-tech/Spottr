@@ -4,6 +4,7 @@ export * from './i18n/translations.js';
 export * from './data/exercises.js';
 export * from './data/programs.js';
 export * from './data/foods.js';
+export * from './data/restaurantNutritionDb.js';
 export * from './engines/trainingEngine.js';
 export * from './engines/nutritionEngine.js';
 export * from './engines/readinessEngine.js';

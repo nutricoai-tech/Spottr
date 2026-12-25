@@ -296,4 +296,62 @@ describe('AthleOS Backend API — End-to-End Phase 1 Acceptance Suite', () => {
     expect(nl.json().log.unit).toBe('lb');
     expect(nl.json().log.grams).toBe(226.8);
   });
+
+  it('scans restaurant orders via Tier 1 Official DB with itemized receipts, zero-sugar swaps, and peanut allergy alerts', async () => {
+    const hamza = await loginAs('hamza@athleos.ae', 'AthleOS123!');
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/v1/nutrition/restaurants',
+      headers: { authorization: `Bearer ${hamza.token}` },
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().chains.length).toBeGreaterThanOrEqual(50);
+
+    // 1. KFC Zinger Box with Pepsi Zero + Garlic Sauce
+    const kfc = await app.inject({
+      method: 'POST',
+      url: '/v1/nutrition/scan-plate',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        restaurantHint: 'KFC',
+        orderText: 'Zinger box with Pepsi Zero and garlic sauce',
+      },
+    });
+    expect(kfc.statusCode).toBe(200);
+    const kfcScan = kfc.json().scan;
+    expect(kfcScan.confidenceTier).toBe('official_chain');
+    expect(kfcScan.detectedRestaurant).toBe('KFC');
+    expect(kfcScan.items.some((i: any) => /Zinger Sandwich/i.test(i.name))).toBe(true);
+    expect(kfcScan.items.some((i: any) => /Pepsi Zero/i.test(i.name) && i.kcal === 0)).toBe(true);
+    expect(kfcScan.items.some((i: any) => /Garlic Mayo/i.test(i.name))).toBe(true);
+
+    // 2. McDonald's Big Mac meal + Large Fries + Coke Zero
+    const mcd = await app.inject({
+      method: 'POST',
+      url: '/v1/nutrition/scan-plate',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        orderText: "McDonald's Big Mac meal with large fries and Coke Zero",
+      },
+    });
+    expect(mcd.statusCode).toBe(200);
+    const mcdScan = mcd.json().scan;
+    expect(mcdScan.detectedRestaurant).toBe("McDonald's");
+    expect(mcdScan.items.some((i: any) => /French Fries \(Large\)/i.test(i.name))).toBe(true);
+    expect(mcdScan.items.some((i: any) => /Coca-Cola Zero/i.test(i.name) && i.kcal === 0)).toBe(true);
+
+    // 3. Five Guys fries peanut-oil allergy alert (Hamza's seeded profile has peanuts allergy)
+    const fg = await app.inject({
+      method: 'POST',
+      url: '/v1/nutrition/scan-plate',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        restaurantHint: 'Five Guys',
+        orderText: 'regular fries',
+      },
+    });
+    expect(fg.statusCode).toBe(200);
+    expect(fg.json().scan.allergyAlerts.some((a: string) => /peanut/i.test(a))).toBe(true);
+  });
 });

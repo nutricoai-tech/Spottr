@@ -15,6 +15,8 @@ import {
   findBiomechanicalSubstitute,
   generateSevenDayMealPlan,
   PROGRAM_LIBRARY,
+  VERIFIED_RESTAURANT_CHAINS,
+  VERIFIED_RESTAURANT_ITEMS,
   generateProgramFromTemplate,
   generateTrainingProgram,
   normalizeOpenFoodFactsProduct,
@@ -39,9 +41,10 @@ import { AthleosStore, hashPassword, type StoredUser, type WeightMeasurement } f
 import { requireAdmin, requireAuth, signToken } from './middleware/auth.js';
 import { handleCoachPrompt } from './services/coachService.js';
 import { getActiveLlmConfig } from './services/llmClient.js';
+import { scanRestaurantPlate } from './services/plateScannerService.js';
 
 export function buildServer(options: { dbPath?: string } = {}) {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, bodyLimit: 10 * 1024 * 1024 });
   const store = new AthleosStore(options.dbPath);
 
   app.register(cors, { origin: true, credentials: true });
@@ -669,6 +672,41 @@ export function buildServer(options: { dbPath?: string } = {}) {
       logs,
       mealPlan,
     };
+  });
+
+  app.get('/v1/nutrition/restaurants', { preHandler: [requireAuth] }, async () => {
+    return {
+      chains: VERIFIED_RESTAURANT_CHAINS,
+      itemCount: VERIFIED_RESTAURANT_ITEMS.length,
+    };
+  });
+
+  app.post('/v1/nutrition/scan-plate', { preHandler: [requireAuth] }, async (req, reply) => {
+    const uid = req.auth!.sub;
+    const profile = store.getProfile(uid);
+    const body = z
+      .object({
+        imageBase64: z.string().max(8_000_000).optional(),
+        mimeType: z.string().max(64).optional(),
+        restaurantHint: z.string().max(120).optional(),
+        orderText: z.string().max(600).optional(),
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Invalid plate scan payload' });
+
+    const { imageBase64, mimeType, restaurantHint, orderText } = body.data;
+    if (!imageBase64 && !restaurantHint?.trim() && !orderText?.trim()) {
+      return reply.code(400).send({ error: 'Provide a meal photo or restaurant order text' });
+    }
+
+    const result = await scanRestaurantPlate({
+      imageBase64,
+      mimeType,
+      restaurantHint,
+      orderText,
+      userAllergies: profile?.allergies ?? [],
+    });
+    return { scan: result };
   });
 
   app.get('/v1/foods/search', { preHandler: [requireAuth] }, async (req) => {

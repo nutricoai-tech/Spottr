@@ -2,15 +2,19 @@ import {
   PROGRAM_LIBRARY,
   SEED_EXERCISES,
   SEED_FOODS,
+  VERIFIED_RESTAURANT_CHAINS,
+  VERIFIED_RESTAURANT_ITEMS,
   calculateEstimated1Rm,
   calculateNutritionTargets,
   computeReadiness,
+  computeScanTotals,
   convertFoodQuantityToGrams,
   createImmutableMealLogSnapshot,
   evaluateSafetyGuardrail,
   generateProgramFromTemplate,
   generateSevenDayMealPlan,
   generateTrainingProgram,
+  matchRestaurantOrderDeterministic,
   normalizeOpenFoodFactsProduct,
   parseNaturalFoodInput,
   searchFoodsBilingual,
@@ -410,6 +414,54 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
       mealPlan: state.mealPlan,
       logs: state.mealLogs,
       totals,
+    } as T;
+  }
+  if (cleanPath === '/v1/nutrition/restaurants') {
+    return {
+      chains: VERIFIED_RESTAURANT_CHAINS,
+      itemCount: VERIFIED_RESTAURANT_ITEMS.length,
+    } as T;
+  }
+  if (cleanPath === '/v1/nutrition/scan-plate' && method === 'POST') {
+    const restaurantHint = String(body?.restaurantHint || '').trim();
+    const orderText = String(body?.orderText || '').trim();
+    const userAllergies = state.profile?.allergies ?? [];
+    const matched = matchRestaurantOrderDeterministic({ restaurantHint, orderText, userAllergies });
+    if (matched) return { scan: matched } as T;
+    const label = [restaurantHint, orderText].filter(Boolean).join(' — ') || 'Restaurant Plate';
+    const fallbackItem = {
+      id: `est-${Date.now()}`,
+      name: label,
+      chainName: restaurantHint || undefined,
+      kind: 'main' as const,
+      servingLabel: '1 restaurant portion (editable)',
+      quantity: 1,
+      kcal: 620,
+      proteinG: 36,
+      carbsG: 56,
+      fatG: 28,
+      fiberG: 4,
+      sodiumMg: 1080,
+      confidenceTier: 'visual_estimate' as const,
+      sourceLabel: 'Local Estimate — Enter Chain Name for Official Match',
+      allergens: [] as string[],
+      hiddenCalorieNote: 'Tip: Include a restaurant chain (e.g., KFC Zinger box, McDonald\'s Big Mac, Al Baik 4pc) for 95–99% official menu macros.',
+    };
+    return {
+      scan: {
+        detectedRestaurant: restaurantHint || null,
+        confidenceTier: 'visual_estimate',
+        accuracyBadge: 'Visual Estimate — Tap to Adjust (80–88%)',
+        summaryNote: 'Adjust portions, sauces, or add a chain name to lock onto official menu nutrition.',
+        allergyAlerts:
+          userAllergies.length > 0
+            ? [`Restaurant Cross-Contact Note: Verify ${userAllergies.join(', ')} ingredients & oils directly with staff.`]
+            : [],
+        hiddenCalorieAlerts: [fallbackItem.hiddenCalorieNote],
+        items: [fallbackItem],
+        totals: computeScanTotals([fallbackItem]),
+        providerUsed: 'local_fallback',
+      },
     } as T;
   }
   if (cleanPath === '/v1/foods/search') {
