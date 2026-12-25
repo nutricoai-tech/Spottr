@@ -67,6 +67,7 @@ export interface PlateScanResult {
   allergyAlerts: string[];
   hiddenCalorieAlerts: string[];
   items: ScannedPlateLineItem[];
+  unmatchedSegments?: string[];
   totals: {
     kcal: number;
     proteinG: number;
@@ -209,10 +210,18 @@ const RAW_MENU_ITEMS: RawMenuTuple[] = [
   ['kfc-zinger', 'kfc', 'Zinger Sandwich', ['zinger', 'zinger burger', 'zinger sandwich'], 'main', '1 sandwich', 28, 46, 24, 3, 1180, ['gluten', 'egg', 'soy'], 'Fried fillet + spicy mayo'],
   ['kfc-twister', 'kfc', 'Twister Wrap', ['twister', 'twister wrap', 'spicy twister'], 'main', '1 wrap', 24, 48, 22, 3, 1080, ['gluten', 'egg', 'soy']],
   ['kfc-mighty-zinger', 'kfc', 'Mighty Zinger', ['mighty zinger', 'double zinger'], 'main', '1 double burger', 46, 56, 38, 3, 1890, ['gluten', 'dairy', 'egg', 'soy'], 'Double fried fillets + cheese + mayo'],
-  ['kfc-original-piece', 'kfc', 'Original Recipe Chicken (1 pc)', ['original chicken', 'fried chicken', 'chicken piece', '1pc'], 'main', '1 piece (average)', 22, 10, 16, 0, 720, ['gluten', 'egg', 'dairy']],
+  ['kfc-spicy-breast', 'kfc', 'Hot & Crispy Spicy Chicken Breast (1 pc)', ['spicy chicken breast', 'chicken breast spicy', 'crispy chicken breast', 'hot and crispy breast', 'spicy breast'], 'main', '1 breast piece', 36, 17, 25, 1, 1140, ['gluten', 'egg', 'dairy'], 'Spicy crispy breading adds ~25g fat per breast'],
+  ['kfc-original-breast', 'kfc', 'Original Recipe Chicken Breast (1 pc)', ['original chicken breast', 'chicken breast', 'original breast', 'breast'], 'main', '1 breast piece', 39, 11, 21, 1, 1190, ['gluten', 'egg', 'dairy']],
+  ['kfc-spicy-thigh', 'kfc', 'Hot & Crispy Spicy Chicken Thigh (1 pc)', ['spicy thigh', 'chicken thigh', 'thigh'], 'main', '1 thigh piece', 20, 13, 21, 1, 780, ['gluten', 'egg', 'dairy']],
+  ['kfc-spicy-drumstick', 'kfc', 'Hot & Crispy Chicken Drumstick (1 pc)', ['drumstick', 'chicken leg', 'spicy drumstick'], 'main', '1 drumstick', 13, 7, 10, 0, 440, ['gluten', 'egg', 'dairy']],
+  ['kfc-original-piece', 'kfc', 'Original / Spicy Fried Chicken (1 pc)', ['original chicken', 'fried chicken', 'chicken piece', 'spicy chicken', '1pc'], 'main', '1 piece (average)', 22, 10, 16, 0, 720, ['gluten', 'egg', 'dairy']],
+  ['kfc-hot-wings-3', 'kfc', 'Hot & Spicy Wings (3 pcs)', ['hot wings', 'spicy wings', 'wings'], 'main', '3 wings', 18, 12, 16, 1, 690, ['gluten']],
   ['kfc-crispy-strips-3', 'kfc', 'Crispy Chicken Strips (3 pcs)', ['strips', 'crispy strips', '3 strips', 'tenders'], 'main', '3 pieces', 27, 24, 17, 1, 960, ['gluten']],
-  ['kfc-fries-regular', 'kfc', 'KFC Fries (Regular)', ['fries', 'regular fries', 'medium fries'], 'side', 'Regular (110g)', 4, 41, 14, 4, 480, []],
-  ['kfc-coleslaw', 'kfc', 'Coleslaw (Regular)', ['coleslaw', 'slaw'], 'side', 'Regular (115g)', 1, 14, 11, 2, 230, ['egg'], 'Creamy dressing adds 11g fat'],
+  ['kfc-fries-small', 'kfc', 'KFC Fries (Small)', ['small fries'], 'side', 'Small (80g)', 3, 30, 10, 3, 350, []],
+  ['kfc-fries-regular', 'kfc', 'KFC Fries (Medium / Regular)', ['fries', 'regular fries', 'medium fries', 'french fries'], 'side', 'Medium (110g)', 4, 41, 14, 4, 480, []],
+  ['kfc-fries-large', 'kfc', 'KFC Fries (Large)', ['large fries'], 'side', 'Large (150g)', 6, 56, 19, 5, 650, []],
+  ['kfc-coleslaw', 'kfc', 'Coleslaw (Regular)', ['coleslaw', 'cole slaw', 'slaw'], 'side', 'Regular (115g)', 1, 14, 11, 2, 230, ['egg'], 'Creamy dressing adds 11g fat'],
+  ['kfc-mashed-potato', 'kfc', 'Mashed Potatoes & Gravy (Regular)', ['mashed potato', 'mashed potatoes', 'gravy'], 'side', 'Regular (136g)', 2, 20, 4, 2, 530, ['dairy', 'gluten']],
   ['kfc-bun', 'kfc', 'Dinner Roll / Bun', ['bun', 'roll', 'bread'], 'side', '1 bun', 4, 24, 3, 1, 210, ['gluten']],
   ['kfc-garlic-sauce', 'kfc', 'Garlic Mayo Sauce', ['garlic sauce', 'garlic mayo', 'toum'], 'sauce', '1 tub (28g)', 0, 2, 17, 0, 210, ['egg'], 'Pure oil-emulsion dip (~160 kcal)'],
   ['kfc-pepsi', 'kfc', 'Pepsi (Regular)', ['pepsi', 'cola', 'drink'], 'drink', 'Regular (400ml)', 0, 44, 0, 0, 35, []],
@@ -512,14 +521,90 @@ function toLineItem(item: VerifiedRestaurantItem, quantity: number, userAllergie
   };
 }
 
+const WORD_NUMBERS: Record<string, number> = {
+  half: 0.5,
+  one: 1,
+  two: 2,
+  double: 2,
+  three: 3,
+  triple: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+};
+
 function extractQuantity(segment: string): number {
-  const lower = segment.toLowerCase();
-  if (/\bhalf\b|0\.5\s*x?/.test(lower)) return 0.5;
+  const lower = segment.toLowerCase().trim();
+  if (/\bhalf\b|\b0\.5\s*x?\b/.test(lower)) return 0.5;
   const xMatch = lower.match(/\b(\d+(?:\.\d+)?)\s*(?:x|×)\b/);
-  if (xMatch) return Math.min(6, Math.max(0.25, Number(xMatch[1])));
-  const leadMatch = lower.match(/^\s*(\d+)\s+(?!pc|piece|inch|oz)/);
-  if (leadMatch) return Math.min(6, Math.max(1, Number(leadMatch[1])));
+  if (xMatch) return Math.min(12, Math.max(0.25, Number(xMatch[1])));
+  // Match leading count like "3 chicken breast spicy" or "2 pcs spicy chicken" (but avoid "6 inch" / "16 oz")
+  const leadMatch = lower.match(/^\s*(\d+(?:\.\d+)?)\s*(?:pcs?|pieces?)?\s+(?!inch|oz|ml|g\b)/);
+  if (leadMatch) return Math.min(12, Math.max(0.25, Number(leadMatch[1])));
+  // Match embedded "3 pcs" / "3 pieces"
+  const pcMatch = lower.match(/\b(\d+)\s*(?:pcs?|pieces?)\b/);
+  if (pcMatch && !/\b(?:4|6|7|9|10)\s*(?:pc|piece)s?\s*(?:nugget|shrimp|broast|wing|finger)/i.test(lower)) {
+    return Math.min(12, Math.max(1, Number(pcMatch[1])));
+  }
+  const wordMatch = lower.match(/^\s*(half|one|two|three|four|five|six)\b/);
+  if (wordMatch) return WORD_NUMBERS[wordMatch[1]] ?? 1;
   return 1;
+}
+
+const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'with', 'and', 'my', 'order', 'ordered', 'ate', 'had', 'i', 'some', 'pcs', 'pc', 'piece', 'pieces']);
+
+function tokenizeForMatch(text: string): string[] {
+  return normalizeText(text)
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t) && !/^\d+(?:\.\d+)?x?$/.test(t));
+}
+
+function scoreItemAgainstSegment(item: VerifiedRestaurantItem, normSeg: string, segTokens: string[], detectedChainId?: string): number {
+  let bestScore = 0;
+  const chainBonus = detectedChainId && item.chainId === detectedChainId ? 8 : 0;
+
+  for (const alias of [item.name, ...item.aliases]) {
+    const na = normalizeText(alias);
+    if (!na || na.length < 3) continue;
+
+    // 1. Direct substring match
+    if (normSeg.includes(na)) {
+      const score = na.length * 2 + chainBonus + 10;
+      if (score > bestScore) bestScore = score;
+    }
+
+    // 2. Order-independent token overlap (e.g., "chicken breast spicy" <-> "spicy chicken breast")
+    const aliasTokens = tokenizeForMatch(alias);
+    if (aliasTokens.length > 0 && segTokens.length > 0) {
+      let overlap = 0;
+      for (const st of segTokens) {
+        if (aliasTokens.some((at) => at === st || (st.length >= 4 && (at.startsWith(st) || st.startsWith(at))))) {
+          overlap += 1;
+        }
+      }
+      if (overlap > 0) {
+        const segCoverage = overlap / segTokens.length;
+        const aliasCoverage = overlap / aliasTokens.length;
+        // Require strong overlap so unrelated items don't falsely match on a single generic word like "spicy"
+        const hasSpecificHit = overlap >= 2 || (aliasTokens.length === 1 && segCoverage >= 0.5) || (overlap === 1 && segTokens.length === 1);
+        if (hasSpecificHit && (segCoverage >= 0.5 || aliasCoverage >= 0.6)) {
+          const score = Math.round((segCoverage * 22 + aliasCoverage * 18 + overlap * 5) + chainBonus);
+          if (score > bestScore) bestScore = score;
+        }
+      }
+    }
+  }
+  return bestScore;
+}
+
+function stripChainPrefix(text: string, chain: VerifiedRestaurantChain | null): string {
+  if (!chain) return text;
+  let cleaned = text;
+  for (const alias of [chain.name, ...chain.aliases]) {
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned.replace(new RegExp(`(?:^|\\s)${escaped}(?=\\s|$)`, 'gi'), ' ');
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
 }
 
 export function matchRestaurantOrderDeterministic(params: {
@@ -528,16 +613,18 @@ export function matchRestaurantOrderDeterministic(params: {
   userAllergies?: string[];
 }): PlateScanResult | null {
   const userAllergies = params.userAllergies ?? [];
-  const combined = `${params.restaurantHint ?? ''} ${params.orderText ?? ''}`.trim();
+  const rawOrderText = (params.orderText ?? '').trim();
+  const combined = `${params.restaurantHint ?? ''} ${rawOrderText}`.trim();
   if (!combined) return null;
 
   const detectedChain = findVerifiedChain(params.restaurantHint || '') || findVerifiedChain(combined);
-  const candidatePool = detectedChain
+  const chainPool = detectedChain
     ? VERIFIED_RESTAURANT_ITEMS.filter((i) => i.chainId === detectedChain.id)
     : VERIFIED_RESTAURANT_ITEMS;
 
   const matchedIds = new Set<string>();
   const lineItems: ScannedPlateLineItem[] = [];
+  const unmatchedSegments: string[] = [];
   const normCombined = normalizeText(combined);
 
   // 1. Check combo expansions first
@@ -545,7 +632,6 @@ export function matchRestaurantOrderDeterministic(params: {
     for (const combo of COMBO_EXPANSIONS) {
       if (combo.chainId === detectedChain.id && combo.trigger.test(combined)) {
         for (const id of combo.itemIds) {
-          // If user asked for zero/diet drink, swap regular soda for zero automatically
           const adjustedId =
             /zero|diet|sugar\s*free/i.test(combined) && id === 'mcd-coke-medium'
               ? 'mcd-coke-zero'
@@ -562,28 +648,42 @@ export function matchRestaurantOrderDeterministic(params: {
     }
   }
 
-  // 2. Parse explicit segments (e.g., "Big Mac + large fries + garlic mayo + coke zero")
-  const segments = combined
-    .split(/(?:,|\+|&|\band\b|\bwith\b|\bw\/\b|\n)/i)
+  // 2. Parse explicit segments cleanly from orderText (never pollute segment 0 with restaurantHint)
+  const orderOnly = stripChainPrefix(rawOrderText || combined, detectedChain);
+  const segments = orderOnly
+    .split(/(?:,|;|\+|&|\band\b|\bwith\b|\bw\/\b|\bplus\b|\n)/i)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => s.length >= 2);
 
   for (const seg of segments) {
     const normSeg = normalizeText(seg);
     if (!normSeg) continue;
-    const qty = extractQuantity(seg);
+    // Skip segments that were already satisfied by a combo trigger phrase (e.g., "zinger box", "big mac meal")
+    if (lineItems.length > 0 && /\b(box|meal|combo)\b/i.test(seg) && detectedChain) {
+      continue;
+    }
 
+    const qty = extractQuantity(seg);
+    const segTokens = tokenizeForMatch(seg);
+    if (segTokens.length === 0) continue;
+
+    // Search chain's own menu first; if no match, check universal sides/drinks/sauces across Tier 1
     let bestItem: VerifiedRestaurantItem | null = null;
     let bestScore = 0;
 
-    for (const item of candidatePool) {
-      for (const alias of [item.name, ...item.aliases]) {
-        const na = normalizeText(alias);
-        if (!na || na.length < 3) continue;
-        if (normSeg.includes(na)) {
-          // Prefer longer, more specific alias matches
-          const score = na.length + (item.chainId === detectedChain?.id ? 5 : 0);
-          if (score > bestScore) {
+    for (const item of chainPool) {
+      const score = scoreItemAgainstSegment(item, normSeg, segTokens, detectedChain?.id);
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    }
+
+    if (!bestItem && detectedChain) {
+      for (const item of VERIFIED_RESTAURANT_ITEMS) {
+        if (item.kind === 'side' || item.kind === 'drink' || item.kind === 'sauce') {
+          const score = scoreItemAgainstSegment(item, normSeg, segTokens, undefined);
+          if (score >= 22 && score > bestScore) {
             bestScore = score;
             bestItem = item;
           }
@@ -591,12 +691,17 @@ export function matchRestaurantOrderDeterministic(params: {
       }
     }
 
-    if (bestItem) {
-      // If combo already added medium fries and user explicitly said "large fries", replace medium with large
+    if (bestItem && bestScore >= 18) {
+      // Respect multi-piece items whose serving is ALREADY 4/6/7/9/10 pieces (e.g. "6pc nuggets" = qty 1, not 6x6!)
+      const alreadyPackagedQty =
+        /\b(\d+)\s*(?:pcs?|pieces?)/i.test(bestItem.servingLabel) &&
+        Number(bestItem.servingLabel.match(/\b(\d+)\s*(?:pcs?|pieces?)/i)?.[1]) === qty;
+      const finalQty = alreadyPackagedQty ? 1 : qty;
+
       if (bestItem.kind === 'side' && /fries/i.test(bestItem.name)) {
         const existingFriesIdx = lineItems.findIndex((li) => li.kind === 'side' && /fries/i.test(li.name));
         if (existingFriesIdx >= 0 && !matchedIds.has(bestItem.id)) {
-          lineItems[existingFriesIdx] = toLineItem(bestItem, qty, userAllergies);
+          lineItems[existingFriesIdx] = toLineItem(bestItem, finalQty, userAllergies);
           matchedIds.add(bestItem.id);
           continue;
         }
@@ -604,21 +709,23 @@ export function matchRestaurantOrderDeterministic(params: {
       if (bestItem.kind === 'drink') {
         const existingDrinkIdx = lineItems.findIndex((li) => li.kind === 'drink');
         if (existingDrinkIdx >= 0 && !matchedIds.has(bestItem.id)) {
-          lineItems[existingDrinkIdx] = toLineItem(bestItem, qty, userAllergies);
+          lineItems[existingDrinkIdx] = toLineItem(bestItem, finalQty, userAllergies);
           matchedIds.add(bestItem.id);
           continue;
         }
       }
       if (!matchedIds.has(bestItem.id)) {
         matchedIds.add(bestItem.id);
-        lineItems.push(toLineItem(bestItem, qty, userAllergies));
+        lineItems.push(toLineItem(bestItem, finalQty, userAllergies));
       }
+    } else {
+      unmatchedSegments.push(seg);
     }
   }
 
-  // 3. Fallback: if user only typed the chain name (e.g., "KFC" or "McDonald's"), return top 2 popular items so they can tap/adjust cleanly
-  if (lineItems.length === 0 && detectedChain && normCombined.length <= detectedChain.name.length + 6) {
-    const topDefaults = candidatePool.filter((i) => i.kind === 'main').slice(0, 1);
+  // 3. Fallback: if user only typed the chain name (e.g., "KFC" or "McDonald's"), return top popular item
+  if (lineItems.length === 0 && unmatchedSegments.length === 0 && detectedChain && normCombined.length <= detectedChain.name.length + 6) {
+    const topDefaults = chainPool.filter((i) => i.kind === 'main').slice(0, 1);
     for (const item of topDefaults) {
       lineItems.push(toLineItem(item, 1, userAllergies));
     }
@@ -637,6 +744,7 @@ export function matchRestaurantOrderDeterministic(params: {
     allergyAlerts,
     hiddenCalorieAlerts,
     items: lineItems,
+    unmatchedSegments,
     totals: computeScanTotals(lineItems),
     providerUsed: 'tier1_official_db',
   };

@@ -210,14 +210,14 @@ export async function scanRestaurantPlate(input: ScanPlateInput): Promise<PlateS
   const userAllergies = input.userAllergies ?? [];
   const hasImage = Boolean(input.imageBase64 && input.imageBase64.length > 100);
 
-  // Fast Tier 1 deterministic path for text-only restaurant orders (95-99% official accuracy, <5ms)
-  if (!hasImage) {
-    const tier1 = matchRestaurantOrderDeterministic({
-      restaurantHint: input.restaurantHint,
-      orderText: input.orderText,
-      userAllergies,
-    });
-    if (tier1) return tier1;
+  // Fast Tier 1 deterministic path ONLY when 100% of the user's typed items matched official menu entries (never silently drop partial items)
+  const tier1 = matchRestaurantOrderDeterministic({
+    restaurantHint: input.restaurantHint,
+    orderText: input.orderText,
+    userAllergies,
+  });
+  if (!hasImage && tier1 && (!tier1.unmatchedSegments || tier1.unmatchedSegments.length === 0)) {
+    return tier1;
   }
 
   // Tier 2 / Tier 3: Gemini 2.5 Flash multimodal vision + live search grounding + Tier 1 official lock-on
@@ -322,13 +322,35 @@ export async function scanRestaurantPlate(input: ScanPlateInput): Promise<PlateS
     };
   }
 
-  // Fallback if image was uploaded while Gemini API is offline: still try Tier 1 deterministic match on any text/hint provided
-  const fallbackTier1 = matchRestaurantOrderDeterministic({
-    restaurantHint: input.restaurantHint,
-    orderText: input.orderText,
-    userAllergies,
-  });
-  if (fallbackTier1) return fallbackTier1;
+  // Fallback if Gemini API is offline: return Tier 1 matches + never drop any unmatched segments
+  if (tier1) {
+    const extras: ScannedPlateLineItem[] = (tier1.unmatchedSegments ?? []).map((seg, idx) => ({
+      id: `unmatched-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      name: seg,
+      chainName: tier1.detectedRestaurant ?? undefined,
+      kind: 'main',
+      servingLabel: '1 portion (estimated — tap to adjust)',
+      quantity: 1,
+      kcal: 380,
+      proteinG: 22,
+      carbsG: 34,
+      fatG: 17,
+      fiberG: 2,
+      sodiumMg: 680,
+      confidenceTier: 'visual_estimate',
+      sourceLabel: 'Estimated (Not in Local Chain List)',
+      allergens: [],
+      hiddenCalorieNote: 'Review portion or edit if this item has extra sauce/oil.',
+    }));
+    const mergedItems = [...tier1.items, ...extras];
+    return {
+      ...tier1,
+      confidenceTier: extras.length > 0 ? 'live_verified' : tier1.confidenceTier,
+      accuracyBadge: extras.length > 0 ? 'Official Menu + Estimated Extras' : tier1.accuracyBadge,
+      items: mergedItems,
+      totals: computeScanTotals(mergedItems),
+    };
+  }
 
   // Clean, honest fallback when neither Tier 1 nor Gemini vision matched
   const label = [input.restaurantHint, input.orderText].filter(Boolean).join(' — ') || 'Restaurant Plate';

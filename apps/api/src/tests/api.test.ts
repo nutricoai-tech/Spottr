@@ -353,5 +353,24 @@ describe('AthleOS Backend API — End-to-End Phase 1 Acceptance Suite', () => {
     });
     expect(fg.statusCode).toBe(200);
     expect(fg.json().scan.allergyAlerts.some((a: string) => /peanut/i.test(a))).toBe(true);
+
+    // 4. Regression: multi-item order with leading count + reversed word order ("3 chicken breast spicy with medium fries, and coleslaw")
+    const kfcMulti = await app.inject({
+      method: 'POST',
+      url: '/v1/nutrition/scan-plate',
+      headers: { authorization: `Bearer ${hamza.token}` },
+      payload: {
+        restaurantHint: 'KFC',
+        orderText: '3 chicken breast spicy with medium fries, and coleslaw',
+      },
+    });
+    expect(kfcMulti.statusCode).toBe(200);
+    const kfcMultiScan = kfcMulti.json().scan;
+    expect(kfcMultiScan.items.length).toBe(3);
+    const breast = kfcMultiScan.items.find((i: any) => /Spicy Chicken Breast/i.test(i.name));
+    expect(breast).toBeDefined();
+    expect(breast.quantity).toBe(3);
+    expect(kfcMultiScan.items.some((i: any) => /Fries/i.test(i.name))).toBe(true);
+    expect(kfcMultiScan.items.some((i: any) => /Coleslaw/i.test(i.name))).toBe(true);
   });
 });

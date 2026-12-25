@@ -704,25 +704,27 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
 
                     {/* Portion & Drink Sugar Controls */}
                     <div className="row" style={{ gap: 5, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      {[0.5, 1, 1.5, 2].map((q) => (
-                        <button
-                          key={q}
-                          type="button"
-                          onClick={() => updateItemQty(item.id, q)}
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: 8,
-                            cursor: 'pointer',
-                            border: `1px solid ${item.quantity === q ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                            background: item.quantity === q ? 'var(--accent-soft)' : 'var(--bg-card)',
-                            color: item.quantity === q ? 'var(--accent)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          {q}×
-                        </button>
-                      ))}
+                      {Array.from(new Set([0.5, 1, 1.5, 2, 3, 4, item.quantity]))
+                        .sort((a, b) => a - b)
+                        .map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => updateItemQty(item.id, q)}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              padding: '3px 8px',
+                              borderRadius: 8,
+                              cursor: 'pointer',
+                              border: `1px solid ${item.quantity === q ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                              background: item.quantity === q ? 'var(--accent-soft)' : 'var(--bg-card)',
+                              color: item.quantity === q ? 'var(--accent)' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {q}×
+                          </button>
+                        ))}
                       {item.zeroSugarToggleAvailable && (
                         <button
                           type="button"

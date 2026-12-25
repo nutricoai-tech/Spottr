@@ -427,7 +427,33 @@ export async function handleLocalDemoApi<T = any>(path: string, options: Request
     const orderText = String(body?.orderText || '').trim();
     const userAllergies = state.profile?.allergies ?? [];
     const matched = matchRestaurantOrderDeterministic({ restaurantHint, orderText, userAllergies });
-    if (matched) return { scan: matched } as T;
+    if (matched) {
+      const extras = (matched.unmatchedSegments ?? []).map((seg, idx) => ({
+        id: `unmatched-${idx}-${Date.now()}`,
+        name: seg,
+        chainName: matched.detectedRestaurant ?? undefined,
+        kind: 'main' as const,
+        servingLabel: '1 portion (estimated — tap to adjust)',
+        quantity: 1,
+        kcal: 380,
+        proteinG: 22,
+        carbsG: 34,
+        fatG: 17,
+        fiberG: 2,
+        sodiumMg: 680,
+        confidenceTier: 'visual_estimate' as const,
+        sourceLabel: 'Estimated (Not in Local Chain List)',
+        allergens: [] as string[],
+      }));
+      const mergedItems = [...matched.items, ...extras];
+      return {
+        scan: {
+          ...matched,
+          items: mergedItems,
+          totals: computeScanTotals(mergedItems),
+        },
+      } as T;
+    }
     const label = [restaurantHint, orderText].filter(Boolean).join(' — ') || 'Restaurant Plate';
     const fallbackItem = {
       id: `est-${Date.now()}`,
