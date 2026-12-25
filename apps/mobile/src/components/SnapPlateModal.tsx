@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Flame,
   Image as ImageIcon,
+  Minus,
   Plus,
   Search,
   ShieldCheck,
@@ -15,7 +16,11 @@ import {
 } from 'lucide-react';
 import {
   VERIFIED_RESTAURANT_CHAINS,
+  buildScanResultFromMenuSelections,
   computeScanTotals,
+  findVerifiedChain,
+  getChainMenuItems,
+  type MenuItemKind,
   type PlateScanResult,
   type ScannedPlateLineItem,
 } from '@athleos/shared';
@@ -24,6 +29,7 @@ import { apiRequest } from '../services/api';
 interface Props {
   open: boolean;
   defaultMealSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  userAllergies?: string[];
   onClose: () => void;
   onLogged: (summaryText: string) => void;
 }
@@ -87,7 +93,7 @@ async function compressImageToBase64(file: File): Promise<{ base64: string; data
   });
 }
 
-export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose, onLogged }) => {
+export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, userAllergies = [], onClose, onLogged }) => {
   const [restaurantHint, setRestaurantHint] = useState('');
   const [orderText, setOrderText] = useState('');
   const [mealSlot, setMealSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>(defaultMealSlot);
@@ -100,9 +106,72 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
   const [scanResult, setScanResult] = useState<PlateScanResult | null>(null);
   const [items, setItems] = useState<ScannedPlateLineItem[]>([]);
   const [showAllChains, setShowAllChains] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [menuCategory, setMenuCategory] = useState<'all' | MenuItemKind>('all');
+  const [selectedQuantities, setSelectedQuantities] = useState<Record<string, number>>({});
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedChain = useMemo(() => findVerifiedChain(restaurantHint), [restaurantHint]);
+
+  const chainMenuItems = useMemo(
+    () => (selectedChain ? getChainMenuItems(selectedChain.id) : []),
+    [selectedChain],
+  );
+
+  const availableCategories = useMemo(() => {
+    const order: MenuItemKind[] = ['main', 'side', 'drink', 'sauce', 'dessert'];
+    return order.filter((k) => chainMenuItems.some((item) => item.kind === k));
+  }, [chainMenuItems]);
+
+  const filteredMenuItems = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    return chainMenuItems.filter((item) => {
+      if (menuCategory !== 'all' && item.kind !== menuCategory) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.aliases.some((a) => a.toLowerCase().includes(q)) ||
+        item.servingLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [chainMenuItems, menuCategory, menuSearch]);
+
+  const pickedSummary = useMemo(() => {
+    let count = 0;
+    let kcal = 0;
+    let proteinG = 0;
+    for (const item of chainMenuItems) {
+      const qty = selectedQuantities[item.id] ?? 0;
+      if (qty > 0) {
+        count += qty;
+        kcal += Math.round(item.kcal * qty);
+        proteinG += item.proteinG * qty;
+      }
+    }
+    return { count, kcal, proteinG: Math.round(proteinG) };
+  }, [chainMenuItems, selectedQuantities]);
+
+  const selectChainName = (name: string) => {
+    const isSame = restaurantHint.toLowerCase() === name.toLowerCase();
+    setRestaurantHint(isSame ? '' : name);
+    setSelectedQuantities({});
+    setMenuSearch('');
+    setMenuCategory('all');
+  };
+
+  const adjustMenuQty = (itemId: string, delta: number) => {
+    setSelectedQuantities((prev) => {
+      const next = Math.max(0, Math.min(12, (prev[itemId] ?? 0) + delta));
+      if (next === 0) {
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return { ...prev, [itemId]: next };
+    });
+  };
 
   const matchingChains = useMemo(() => {
     const q = restaurantHint.trim().toLowerCase();
@@ -133,8 +202,28 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
   };
 
   const runScan = async () => {
-    if (!photoBase64 && !restaurantHint.trim() && !orderText.trim()) {
-      setError('Take/upload a photo or enter a restaurant & order (e.g. "KFC Zinger box Pepsi Zero").');
+    const pickedSelections = Object.entries(selectedQuantities)
+      .filter(([, qty]) => qty > 0)
+      .map(([itemId, quantity]) => ({ itemId, quantity }));
+
+    const pickedResult =
+      selectedChain && pickedSelections.length > 0
+        ? buildScanResultFromMenuSelections({
+            chainId: selectedChain.id,
+            selections: pickedSelections,
+            userAllergies,
+          })
+        : null;
+
+    if (!photoBase64 && !orderText.trim() && pickedResult) {
+      setError('');
+      setScanResult(pickedResult);
+      setItems(pickedResult.items);
+      return;
+    }
+
+    if (!photoBase64 && !restaurantHint.trim() && !orderText.trim() && !pickedResult) {
+      setError('Pick a restaurant menu item, take/upload a photo, or enter your order.');
       return;
     }
     setScanning(true);
@@ -149,10 +238,29 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
           orderText: orderText.trim() || undefined,
         }),
       });
-      setScanResult(res.scan);
-      setItems(res.scan.items);
+      if (pickedResult) {
+        const pickedNames = new Set(pickedResult.items.map((i) => i.name.toLowerCase()));
+        const extraAiItems = res.scan.items.filter((i) => !pickedNames.has(i.name.toLowerCase()));
+        const merged = [...pickedResult.items, ...extraAiItems];
+        setScanResult({
+          ...pickedResult,
+          items: merged,
+          allergyAlerts: Array.from(new Set([...pickedResult.allergyAlerts, ...res.scan.allergyAlerts])),
+          hiddenCalorieAlerts: Array.from(new Set([...pickedResult.hiddenCalorieAlerts, ...res.scan.hiddenCalorieAlerts])),
+          totals: computeScanTotals(merged),
+        });
+        setItems(merged);
+      } else {
+        setScanResult(res.scan);
+        setItems(res.scan.items);
+      }
     } catch (err: any) {
-      setError(err?.message || 'Plate scan failed — please try again.');
+      if (pickedResult) {
+        setScanResult(pickedResult);
+        setItems(pickedResult.items);
+      } else {
+        setError(err?.message || 'Plate scan failed — please try again.');
+      }
     } finally {
       setScanning(false);
     }
@@ -259,6 +367,9 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
     setPhotoBase64(null);
     setRestaurantHint('');
     setOrderText('');
+    setSelectedQuantities({});
+    setMenuSearch('');
+    setMenuCategory('all');
     setError('');
     onClose();
   };
@@ -429,10 +540,15 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
                   style={{ paddingLeft: 32, fontSize: 13 }}
                   placeholder="e.g. KFC, McDonald's, Al Baik, Nando's, Shake Shack, Chipotle..."
                   value={restaurantHint}
-                  onChange={(e) => setRestaurantHint(e.target.value)}
+                  onChange={(e) => {
+                    setRestaurantHint(e.target.value);
+                    setSelectedQuantities({});
+                    setMenuSearch('');
+                    setMenuCategory('all');
+                  }}
                 />
               </div>
-              {matchingChains.length > 0 && (
+              {matchingChains.length > 0 && !selectedChain && (
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                   {matchingChains.map((c) => (
                     <button
@@ -445,7 +561,7 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
                         borderRadius: 999,
                         borderColor: restaurantHint === c.name ? 'var(--accent)' : undefined,
                       }}
-                      onClick={() => setRestaurantHint(c.name)}
+                      onClick={() => selectChainName(c.name)}
                     >
                       <ShieldCheck size={11} style={{ marginRight: 4, color: '#10B981' }} />
                       {c.name}
@@ -462,7 +578,7 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
                     <button
                       key={name}
                       type="button"
-                      onClick={() => setRestaurantHint(active ? '' : name)}
+                      onClick={() => selectChainName(name)}
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
@@ -497,16 +613,187 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
               </div>
             </div>
 
-            {/* Order Details */}
+            {/* Interactive Official Chain Menu Picker (Drop-Down Selection + Quantity Steppers) */}
+            {selectedChain && chainMenuItems.length > 0 && (
+              <div
+                style={{
+                  borderRadius: 16,
+                  border: '1px solid rgba(16,185,129,0.35)',
+                  background: 'var(--bg-elevated)',
+                  padding: 12,
+                }}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6 }}>
+                  <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                    <ShieldCheck size={14} style={{ color: '#10B981' }} />
+                    <span style={{ fontWeight: 800, fontSize: 12 }}>
+                      {selectedChain.name} Official Menu ({chainMenuItems.length})
+                    </span>
+                  </div>
+                  {pickedSummary.count > 0 && (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'rgba(16,185,129,0.16)',
+                        color: '#10B981',
+                      }}
+                    >
+                      {pickedSummary.count} picked · {pickedSummary.kcal} kcal
+                    </span>
+                  )}
+                </div>
+
+                {/* Search inside this restaurant's menu */}
+                <div style={{ position: 'relative', marginBottom: 8 }}>
+                  <Search
+                    size={13}
+                    style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', opacity: 0.55 }}
+                  />
+                  <input
+                    className="input"
+                    style={{ paddingLeft: 28, paddingTop: 7, paddingBottom: 7, fontSize: 12 }}
+                    placeholder={`Search ${selectedChain.name} menu (e.g. breast, fries, coleslaw, zero)...`}
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                  />
+                </div>
+
+                {/* Category Filter Tabs */}
+                <div className="row" style={{ gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {(['all', ...availableCategories] as const).map((cat) => {
+                    const label =
+                      cat === 'all'
+                        ? 'All'
+                        : cat === 'main'
+                          ? 'Mains'
+                          : cat === 'side'
+                            ? 'Sides'
+                            : cat === 'drink'
+                              ? 'Drinks'
+                              : cat === 'sauce'
+                                ? 'Sauces'
+                                : 'Desserts';
+                    const active = menuCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setMenuCategory(cat)}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          cursor: 'pointer',
+                          border: `1px solid ${active ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                          background: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                          color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Scrollable Menu List with - / + Quantity Steppers */}
+                <div className="col" style={{ gap: 6, maxHeight: 230, overflowY: 'auto', paddingRight: 2 }}>
+                  {filteredMenuItems.map((item) => {
+                    const qty = selectedQuantities[item.id] ?? 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className="row"
+                        style={{
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 12,
+                          background: qty > 0 ? 'var(--accent-soft)' : 'var(--bg-card)',
+                          border: `1px solid ${qty > 0 ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 12, lineHeight: 1.25 }}>{item.name}</div>
+                          <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
+                            {item.servingLabel} · <strong>{item.kcal} kcal</strong> ({item.proteinG}P / {item.carbsG}C / {item.fatG}F)
+                          </div>
+                        </div>
+                        <div className="row" style={{ gap: 5, alignItems: 'center', flexShrink: 0 }}>
+                          {qty > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => adjustMenuQty(item.id, -1)}
+                                aria-label={`Remove one ${item.name}`}
+                                style={{
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 8,
+                                  border: '1px solid var(--border-subtle)',
+                                  background: 'var(--bg-card)',
+                                  color: 'var(--text-primary)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <Minus size={13} />
+                              </button>
+                              <span style={{ minWidth: 18, textAlign: 'center', fontWeight: 800, fontSize: 12 }}>
+                                {qty}
+                              </span>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => adjustMenuQty(item.id, 1)}
+                            aria-label={`Add ${item.name}`}
+                            style={{
+                              width: 26,
+                              height: 26,
+                              borderRadius: 8,
+                              border: '1px solid var(--accent)',
+                              background: 'var(--accent)',
+                              color: '#fff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {filteredMenuItems.length === 0 && (
+                    <div className="muted" style={{ fontSize: 11, textAlign: 'center', padding: '10px 4px' }}>
+                      No menu match for "{menuSearch}" — type it in the box below or snap a photo for live AI lookup.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Order Details (Optional Fallback for Unlisted Items / Local Spots) */}
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, display: 'block', marginBottom: 5 }}>
-                What did you order? (Optional if photo is clear)
+                {selectedChain
+                  ? 'Unlisted item or special note? (Optional — pick from menu above for 100% accuracy)'
+                  : 'What did you order? (Optional if photo is clear)'}
               </label>
               <textarea
                 className="input"
                 rows={2}
                 style={{ fontSize: 13, resize: 'none' }}
-                placeholder='e.g. "Zinger box with regular fries, garlic sauce & Pepsi Zero" or "Big Mac meal large fries Coke Zero"'
+                placeholder='e.g. "3 spicy chicken breast, medium fries & coleslaw" or any item not listed above'
                 value={orderText}
                 onChange={(e) => setOrderText(e.target.value)}
               />
@@ -560,7 +847,11 @@ export const SnapPlateModal: React.FC<Props> = ({ open, defaultMealSlot, onClose
               onClick={runScan}
             >
               <Sparkles size={16} />
-              {scanning ? 'Analyzing Official Nutrition...' : 'Analyze Plate & Official Macros'}
+              {scanning
+                ? 'Analyzing Official Nutrition...'
+                : pickedSummary.count > 0 && !photoBase64 && !orderText.trim()
+                  ? `Review Official Order (${pickedSummary.count} item${pickedSummary.count > 1 ? 's' : ''} · ${pickedSummary.kcal} kcal)`
+                  : 'Analyze Plate & Official Macros'}
             </button>
           </div>
         ) : (

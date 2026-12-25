@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   SEED_EXERCISES,
   SEED_FOODS,
+  buildScanResultFromMenuSelections,
   calculateBmr,
+  getChainMenuItems,
   calculateEstimated1Rm,
   calculateNutritionTargets,
   computeReadiness,
@@ -321,5 +323,29 @@ describe('Readiness & Pre-LLM Safety Guardrail Engines', () => {
     expect(product?.kcalPer100g).toBe(386.7);
     expect(product?.proteinPer100g).toBe(33.3);
     expect(product?.sodiumMgPer100g).toBe(Math.round(0.65 * 393.4));
+  });
+
+  it('builds exact official scan results from interactive chain menu selections', () => {
+    const kfcMenu = getChainMenuItems('kfc');
+    expect(kfcMenu.length).toBeGreaterThanOrEqual(20);
+    const result = buildScanResultFromMenuSelections({
+      chainId: 'kfc',
+      selections: [
+        { itemId: 'kfc-spicy-breast', quantity: 3 },
+        { itemId: 'kfc-fries-regular', quantity: 1 },
+        { itemId: 'kfc-coleslaw', quantity: 1 },
+      ],
+      userAllergies: ['egg'],
+    });
+    expect(result).not.toBeNull();
+    expect(result?.detectedRestaurant).toBe('KFC');
+    expect(result?.confidenceTier).toBe('official_chain');
+    expect(result?.items.length).toBe(3);
+    expect(result?.items[0].quantity).toBe(3);
+    expect(result?.allergyAlerts.some((a) => /egg/i.test(a))).toBe(true);
+    const expectedKcal = Math.round(
+      (result!.totals.proteinG * 4) + (result!.totals.carbsG * 4) + (result!.totals.fatG * 9),
+    );
+    expect(Math.abs(result!.totals.kcal - expectedKcal)).toBeLessThanOrEqual(1);
   });
 });

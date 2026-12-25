@@ -1875,6 +1875,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
       <SnapPlateModal
         open={plateScannerOpen}
         defaultMealSlot={mealSlot}
+        userAllergies={nutritionData?.profile?.allergies ?? nutritionData?.allergies ?? []}
         onClose={() => setPlateScannerOpen(false)}
         onLogged={(summaryText) => {
           setToast(summaryText);
