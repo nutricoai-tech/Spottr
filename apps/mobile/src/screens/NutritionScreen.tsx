@@ -47,27 +47,27 @@ interface Props {
 
 const SWAP_CATALOG: Record<string, Array<{ nameEn: string; kcal: number; proteinG: number; carbsG: number; fatG: number; tag: string }>> = {
   breakfast: [
-    { nameEn: 'Greek Yogurt Protein Bowl + Berries & Honey', kcal: 480, proteinG: 42, carbsG: 54, fatG: 10, tag: 'High Protein' },
-    { nameEn: '3-Egg Shakshuka + Sourdough Toast', kcal: 510, proteinG: 34, carbsG: 46, fatG: 20, tag: 'GCC Classic' },
-    { nameEn: 'Whey Protein Oats + Banana & Dates', kcal: 520, proteinG: 40, carbsG: 66, fatG: 11, tag: 'Pre-Workout' },
-    { nameEn: 'Labneh & Zaatar Protein Wrap + Boiled Eggs', kcal: 490, proteinG: 36, carbsG: 44, fatG: 18, tag: 'Quick 5 min' },
+    { nameEn: 'Greek Yogurt Protein Bowl + Berries & Honey', kcal: 487, proteinG: 48, carbsG: 58, fatG: 7, tag: 'High Protein' },
+    { nameEn: '3-Egg Shakshuka + Sourdough Toast', kcal: 561, proteinG: 39, carbsG: 54, fatG: 21, tag: 'GCC Classic' },
+    { nameEn: 'Whey Protein Oats + Banana & Dates', kcal: 576, proteinG: 44, carbsG: 87, fatG: 6, tag: 'Pre-Workout' },
+    { nameEn: 'Labneh & Zaatar Protein Wrap + Boiled Eggs', kcal: 494, proteinG: 37, carbsG: 42, fatG: 20, tag: 'Quick 5 min' },
   ],
   lunch: [
-    { nameEn: 'Grilled Chicken Shawarma Bowl + Garlic Yogurt', kcal: 690, proteinG: 56, carbsG: 68, fatG: 20, tag: 'GCC Favorite' },
-    { nameEn: 'Lean Beef Kabsa + Cucumber Mint Salad', kcal: 720, proteinG: 54, carbsG: 76, fatG: 21, tag: 'High Energy' },
-    { nameEn: 'Grilled Salmon + Basmati Rice & Avocado', kcal: 700, proteinG: 50, carbsG: 64, fatG: 25, tag: 'Omega-3 Rich' },
-    { nameEn: 'Shish Tawook Platter + Roasted Potatoes', kcal: 680, proteinG: 58, carbsG: 66, fatG: 18, tag: 'Lean Gains' },
+    { nameEn: 'Grilled Chicken Shawarma Bowl + Garlic Yogurt', kcal: 668, proteinG: 70, carbsG: 70, fatG: 12, tag: 'GCC Favorite' },
+    { nameEn: 'Lean Beef Kabsa + Cucumber Mint Salad', kcal: 719, proteinG: 60, carbsG: 77, fatG: 19, tag: 'High Energy' },
+    { nameEn: 'Grilled Salmon + Basmati Rice & Avocado', kcal: 731, proteinG: 48, carbsG: 65, fatG: 31, tag: 'Omega-3 Rich' },
+    { nameEn: 'Shish Tawook Platter + Roasted Potatoes', kcal: 601, proteinG: 62, carbsG: 59, fatG: 13, tag: 'Lean Gains' },
   ],
   dinner: [
-    { nameEn: '220g Ribeye / Sirloin Steak + Sweet Potato Mash', kcal: 660, proteinG: 56, carbsG: 58, fatG: 22, tag: 'Recovery' },
-    { nameEn: 'Grilled Sea Bass + Quinoa & Lemon Greens', kcal: 610, proteinG: 52, carbsG: 54, fatG: 19, tag: 'Clean Cut' },
-    { nameEn: 'High-Protein Chicken Alfredo Pasta (Light)', kcal: 690, proteinG: 54, carbsG: 72, fatG: 18, tag: 'Carb Reload' },
-    { nameEn: 'Tandoori Chicken Skewers + Warm Flatbread', kcal: 640, proteinG: 58, carbsG: 60, fatG: 16, tag: 'High Protein' },
+    { nameEn: '220g Ribeye / Sirloin Steak + Sweet Potato Mash', kcal: 670, proteinG: 57, carbsG: 61, fatG: 22, tag: 'Recovery' },
+    { nameEn: 'Grilled Sea Bass + Quinoa & Lemon Greens', kcal: 582, proteinG: 56, carbsG: 58, fatG: 14, tag: 'Clean Cut' },
+    { nameEn: 'High-Protein Chicken Alfredo Pasta (Light)', kcal: 642, proteinG: 68, carbsG: 66, fatG: 12, tag: 'Carb Reload' },
+    { nameEn: 'Tandoori Chicken Skewers + Warm Flatbread', kcal: 617, proteinG: 67, carbsG: 58, fatG: 13, tag: 'High Protein' },
   ],
   snack: [
-    { nameEn: 'Double Whey Shake + 3 Medjool Dates', kcal: 340, proteinG: 48, carbsG: 34, fatG: 3, tag: 'Fast Digesting' },
-    { nameEn: 'Almarai High-Protein Milk + Handful Almonds', kcal: 320, proteinG: 32, carbsG: 24, fatG: 11, tag: 'Zero Prep' },
-    { nameEn: 'Cottage Cheese + Pineapple & Honey', kcal: 290, proteinG: 30, carbsG: 30, fatG: 5, tag: 'Night Casein' },
+    { nameEn: 'Double Whey Shake + 3 Medjool Dates', kcal: 369, proteinG: 46, carbsG: 44, fatG: 1, tag: 'Fast Digesting' },
+    { nameEn: 'Almarai High-Protein Milk + Handful Almonds', kcal: 328, proteinG: 31, carbsG: 24, fatG: 12, tag: 'Zero Prep' },
+    { nameEn: 'Cottage Cheese + Pineapple & Honey', kcal: 285, proteinG: 28, carbsG: 32, fatG: 5, tag: 'Night Casein' },
   ],
 };
 
@@ -641,8 +641,13 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
 
                     {/* Full Macros & Micronutrients Breakdown */}
                     <div>
-                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-secondary)', letterSpacing: '0.07em', marginBottom: 6 }}>
-                        MACROS &amp; KEY MICRONUTRIENTS
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-secondary)', letterSpacing: '0.07em' }}>
+                          VERIFIED MACRO &amp; MICRO CHECK
+                        </span>
+                        <span className="tabular" style={{ fontSize: 10, fontWeight: 800, color: 'var(--emerald)' }}>
+                          ✓ {recipe.verifiedTotals.kcal} kcal · {recipe.verifiedTotals.proteinG}g P · {recipe.verifiedTotals.carbsG}g C · {recipe.verifiedTotals.fatG}g F
+                        </span>
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
                         {[
@@ -651,7 +656,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                           { k: 'Potassium', v: `${recipe.micros.potassiumMg}mg`, c: 'var(--blue)' },
                           { k: 'Iron', v: `${recipe.micros.ironMg}mg`, c: '#A855F7' },
                         ].map((m) => (
-                          <div key={m.k} style={{ background: 'var(--bg-elevated)', padding: '6px 4px', borderRadius: 9, textAlign: 'center' }}>
+                          <div key={m.k} style={{ background: 'var(--bg-surface)', padding: '6px 4px', borderRadius: 9, textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
                             <div style={{ fontSize: 9, color: m.c, fontWeight: 800 }}>{m.k.toUpperCase()}</div>
                             <div className="tabular" style={{ fontSize: 11, fontWeight: 800, marginTop: 2 }}>{m.v}</div>
                           </div>
@@ -665,7 +670,7 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                     {/* Exact Weighed Ingredients */}
                     <div>
                       <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)', letterSpacing: '0.07em', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Scale size={12} /> EXACT WEIGHED INGREDIENTS (NO GUESSING)
+                        <Scale size={12} /> EXACT WEIGHED INGREDIENTS (SCALE-SCALED)
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                         {recipe.ingredients.map((ing) => (
@@ -676,16 +681,25 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
                               justifyContent: 'space-between',
                               alignItems: 'center',
                               fontSize: 12,
-                              padding: '6px 9px',
+                              padding: '7px 9px',
                               borderRadius: 9,
-                              background: 'var(--bg-elevated)',
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--border-subtle)',
+                              gap: 8,
                             }}
                           >
-                            <span>
-                              {ing.item}
-                              {ing.note && <span style={{ fontSize: 10, color: 'var(--text-muted)' }}> ({ing.note})</span>}
-                            </span>
-                            <strong className="tabular" style={{ color: 'var(--lime)', flexShrink: 0, marginLeft: 8 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 600 }}>
+                                {ing.item}
+                                {ing.note && <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}> ({ing.note})</span>}
+                              </div>
+                              {ing.kcal > 0 && (
+                                <div className="tabular" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                  {ing.kcal} kcal · {ing.proteinG}g P · {ing.carbsG}g C · {ing.fatG}g F
+                                </div>
+                              )}
+                            </div>
+                            <strong className="tabular" style={{ color: 'var(--lime)', flexShrink: 0 }}>
                               {ing.amount}
                             </strong>
                           </div>
