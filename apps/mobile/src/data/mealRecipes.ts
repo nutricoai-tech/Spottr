@@ -1,3 +1,17 @@
+import { EXTRA_LIBRARY_RECIPES } from './extraRecipes';
+
+export type RecipeCategory = 'breakfast' | 'gcc' | 'mains' | 'quick' | 'ramadan' | 'snacks';
+
+export const RECIPE_CATEGORIES: Array<{ id: 'all' | RecipeCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'breakfast', label: 'Breakfast' },
+  { id: 'gcc', label: 'GCC Classics' },
+  { id: 'mains', label: 'Mains' },
+  { id: 'quick', label: 'Quick 10m' },
+  { id: 'ramadan', label: 'Ramadan' },
+  { id: 'snacks', label: 'Snacks & Desserts' },
+];
+
 export interface RecipeIngredient {
   item: string;
   amount: string;
@@ -13,6 +27,8 @@ export interface RecipeIngredient {
 export interface MealRecipe {
   id: string;
   title: string;
+  category: RecipeCategory;
+  tags: string[];
   summary: string;
   prepMin: number;
   cookMin: number;
@@ -35,9 +51,11 @@ export interface MealRecipe {
   steps: string[];
 }
 
-interface BaseRecipeDef {
+export interface BaseRecipeDef {
   id: string;
   title: string;
+  category?: RecipeCategory;
+  tags?: string[];
   match: RegExp;
   summary: string;
   prepMin: number;
@@ -759,6 +777,38 @@ function computeBaseTotals(ingredients: RecipeIngredient[]) {
   };
 }
 
+const BASE_META: Record<string, { category: RecipeCategory; tags: string[] }> = {
+  'rec-eggs-oats': { category: 'breakfast', tags: ['GCC Classic', 'Dairy-Free', 'Pre-Workout'] },
+  'rec-ful-dates': { category: 'breakfast', tags: ['GCC Classic', 'High Fiber', 'Dairy-Free', 'Egg-Free'] },
+  'rec-chicken-machboos': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Dairy-Free', 'Egg-Free'] },
+  'rec-shish-tawook-lentil': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Egg-Free'] },
+  'rec-chicken-lentil-clean': { category: 'mains', tags: ['High Protein', 'Dairy-Free', 'Egg-Free', 'High Fiber'] },
+  'rec-salmon-avocado': { category: 'mains', tags: ['High Protein', 'Omega-3', 'Dairy-Free', 'Egg-Free'] },
+  'rec-salmon-rice': { category: 'mains', tags: ['High Protein', 'Omega-3', 'Dairy-Free', 'Egg-Free'] },
+  'rec-yogurt-dates': { category: 'snacks', tags: ['Quick 10m', 'GCC Classic', 'Cut-Friendly', 'Egg-Free'] },
+  'rec-shawarma-bowl': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Egg-Free'] },
+  'rec-shawarma-wrap': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Quick 10m', 'Egg-Free'] },
+  'rec-lentil-dates': { category: 'snacks', tags: ['GCC Classic', 'Ramadan', 'Dairy-Free', 'Egg-Free', 'Cut-Friendly'] },
+  'rec-yogurt-berries': { category: 'breakfast', tags: ['High Protein', 'Quick 10m', 'Egg-Free'] },
+  'rec-shakshuka': { category: 'breakfast', tags: ['GCC Classic', 'Dairy-Free'] },
+  'rec-whey-oats': { category: 'breakfast', tags: ['High Protein', 'Pre-Workout', 'Egg-Free'] },
+  'rec-labneh-wrap': { category: 'breakfast', tags: ['GCC Classic', 'Quick 10m'] },
+  'rec-beef-kabsa': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Mass Gain', 'Dairy-Free', 'Egg-Free'] },
+  'rec-tawook-potatoes': { category: 'gcc', tags: ['GCC Classic', 'High Protein', 'Egg-Free'] },
+  'rec-steak-sweet-potato': { category: 'mains', tags: ['High Protein', 'Mass Gain', 'Dairy-Free', 'Egg-Free'] },
+  'rec-sea-bass-quinoa': { category: 'mains', tags: ['High Protein', 'Cut-Friendly', 'Dairy-Free', 'Egg-Free'] },
+  'rec-chicken-alfredo': { category: 'mains', tags: ['High Protein', 'Mass Gain', 'Egg-Free'] },
+  'rec-tandoori-flatbread': { category: 'mains', tags: ['High Protein', 'Egg-Free'] },
+  'rec-whey-shake-dates': { category: 'snacks', tags: ['Quick 10m', 'High Protein', 'Egg-Free', 'Cut-Friendly'] },
+  'rec-protein-milk-almonds': { category: 'snacks', tags: ['Quick 10m', 'Cut-Friendly', 'Egg-Free'] },
+  'rec-cottage-pineapple': { category: 'snacks', tags: ['Quick 10m', 'Cut-Friendly', 'Egg-Free'] },
+};
+
+function resolveMeta(base: BaseRecipeDef): { category: RecipeCategory; tags: string[] } {
+  if (base.category) return { category: base.category, tags: base.tags ?? [] };
+  return BASE_META[base.id] ?? { category: 'mains', tags: ['High Protein'] };
+}
+
 function scaleRecipeToTarget(base: BaseRecipeDef, targetKcal: number): MealRecipe {
   const baseTotals = computeBaseTotals(base.ingredients);
   const rawScale = baseTotals.kcal > 0 && targetKcal > 0 ? targetKcal / baseTotals.kcal : 1;
@@ -786,10 +836,13 @@ function scaleRecipeToTarget(base: BaseRecipeDef, targetKcal: number): MealRecip
   });
 
   const totals = computeBaseTotals(scaledIngredients);
+  const meta = resolveMeta(base);
 
   return {
     id: base.id,
     title: base.title,
+    category: meta.category,
+    tags: meta.tags,
     summary: base.summary,
     prepMin: base.prepMin,
     cookMin: base.cookMin,
@@ -813,8 +866,43 @@ function scaleRecipeToTarget(base: BaseRecipeDef, targetKcal: number): MealRecip
   };
 }
 
+const ALL_BASE_RECIPES: BaseRecipeDef[] = [...BASE_RECIPES, ...EXTRA_LIBRARY_RECIPES];
+
+export const ALL_RECIPES_LIBRARY: MealRecipe[] = ALL_BASE_RECIPES.map((base) => {
+  const totals = computeBaseTotals(base.ingredients);
+  const meta = resolveMeta(base);
+  return {
+    id: base.id,
+    title: base.title,
+    category: meta.category,
+    tags: meta.tags,
+    summary: base.summary,
+    prepMin: base.prepMin,
+    cookMin: base.cookMin,
+    difficulty: base.difficulty,
+    hiddenCalorieGuardrail: base.hiddenCalorieGuardrail,
+    verifiedTotals: {
+      kcal: totals.kcal,
+      proteinG: Math.round(totals.proteinG),
+      carbsG: Math.round(totals.carbsG),
+      fatG: Math.round(totals.fatG),
+    },
+    micros: base.micros,
+    ingredients: base.ingredients.map((ing) => ({
+      ...ing,
+      kcal: Math.round(ing.proteinG * 4 + ing.carbsG * 4 + ing.fatG * 9),
+    })),
+    steps: base.steps,
+  };
+});
+
 export function getRecipeForMeal(nameEn: string, kcal: number, proteinG: number, carbsG: number, fatG: number): MealRecipe {
-  const found = BASE_RECIPES.find((r) => r.match.test(nameEn));
+  const norm = nameEn.trim().toLowerCase();
+  const exact = ALL_BASE_RECIPES.find((r) => r.title.toLowerCase() === norm);
+  if (exact) {
+    return scaleRecipeToTarget(exact, kcal);
+  }
+  const found = ALL_BASE_RECIPES.find((r) => r.match.test(nameEn));
   if (found) {
     return scaleRecipeToTarget(found, kcal);
   }
@@ -861,6 +949,8 @@ export function getRecipeForMeal(nameEn: string, kcal: number, proteinG: number,
   return {
     id: 'rec-custom',
     title: nameEn,
+    category: 'mains',
+    tags: ['Custom'],
     summary: `${nameEn} — portioned on a digital scale to hit ${totals.kcal} kcal (${Math.round(totals.proteinG)}g protein, ${Math.round(totals.carbsG)}g carbs, ${Math.round(totals.fatG)}g fat) with zero hidden calories.`,
     prepMin: 7,
     cookMin: 14,

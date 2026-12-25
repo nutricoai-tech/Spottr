@@ -37,7 +37,13 @@ import { getMealPhoto } from '../data/visualMedia';
 import { MacroRings } from '../components/Visuals';
 import { FoodPortionModal } from '../components/FoodPortionModal';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
-import { getRecipeForMeal } from '../data/mealRecipes';
+import {
+  ALL_RECIPES_LIBRARY,
+  RECIPE_CATEGORIES,
+  getRecipeForMeal,
+  type MealRecipe,
+  type RecipeCategory,
+} from '../data/mealRecipes';
 import { SUPPLEMENT_CATALOG, type SupplementItem } from '../data/supplements';
 
 interface Props {
@@ -72,7 +78,11 @@ const SWAP_CATALOG: Record<string, Array<{ nameEn: string; kcal: number; protein
 };
 
 export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) => {
-  const [subTab, setSubTab] = useState<'plan' | 'search' | 'diary' | 'supps' | 'grocery'>('plan');
+  const [subTab, setSubTab] = useState<'plan' | 'recipes' | 'search' | 'diary' | 'supps' | 'grocery'>('plan');
+  const [recipeSearch, setRecipeSearch] = useState('');
+  const [recipeCategory, setRecipeCategory] = useState<'all' | RecipeCategory>('all');
+  const [recipeQuickFilter, setRecipeQuickFilter] = useState<'all' | 'high-protein' | 'low-cal' | 'fast' | 'egg-free' | 'dairy-free'>('all');
+  const [openLibraryRecipeId, setOpenLibraryRecipeId] = useState<string | null>(null);
   const [suppList, setSuppList] = useState<SupplementItem[]>(() => {
     try {
       const saved = localStorage.getItem('athleos_custom_supps');
@@ -379,6 +389,54 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
     }
   };
 
+  const logLibraryRecipe = async (recipe: MealRecipe) => {
+    const inferredSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack' =
+      recipe.category === 'breakfast'
+        ? 'breakfast'
+        : recipe.category === 'snacks'
+          ? 'snack'
+          : mealSlot;
+    setBusy(true);
+    try {
+      await apiRequest('/v1/meal-logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          mealSlot: inferredSlot,
+          source: 'search',
+          customName: recipe.title,
+          quantity: 1,
+          unit: 'serving',
+          grams: recipe.ingredients.reduce((s, i) => s + (i.grams ?? 0), 0) || 350,
+          customKcal: recipe.verifiedTotals.kcal,
+          customProteinG: recipe.verifiedTotals.proteinG,
+          customCarbsG: recipe.verifiedTotals.carbsG,
+          customFatG: recipe.verifiedTotals.fatG,
+        }),
+      });
+      showNotice(`Logged ${recipe.title} (${recipe.verifiedTotals.kcal} kcal · ${recipe.verifiedTotals.proteinG}g P)`);
+      onRefresh();
+    } catch (e: any) {
+      showNotice(e.message || 'Could not log recipe');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredLibraryRecipes = ALL_RECIPES_LIBRARY.filter((r) => {
+    if (recipeCategory !== 'all' && r.category !== recipeCategory) return false;
+    if (recipeQuickFilter === 'high-protein' && r.verifiedTotals.proteinG < 45) return false;
+    if (recipeQuickFilter === 'low-cal' && r.verifiedTotals.kcal > 450) return false;
+    if (recipeQuickFilter === 'fast' && r.prepMin + r.cookMin > 15) return false;
+    if (recipeQuickFilter === 'egg-free' && !r.tags.includes('Egg-Free')) return false;
+    if (recipeQuickFilter === 'dairy-free' && !r.tags.includes('Dairy-Free')) return false;
+    if (recipeSearch.trim()) {
+      const q = recipeSearch.trim().toLowerCase();
+      const hay = `${r.title} ${r.summary} ${r.tags.join(' ')} ${r.ingredients.map((i) => i.item).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   const toggleCookOrder = async (meal: PlannedMeal) => {
     const nextMode = meal.mode === 'cook' ? 'order' : 'cook';
     await apiRequest('/v1/meal-plans/toggle-mode', {
@@ -475,22 +533,25 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
         </div>
       </div>
 
-      {/* Sub-navigation */}
-      <div className="segmented" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+      {/* Sub-navigation (3x2 grid for clean zero-clipping phone layout) */}
+      <div className="segmented" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
         <button className={subTab === 'plan' ? 'active' : ''} onClick={() => setSubTab('plan')} style={{ padding: '8px 4px', fontSize: 11 }}>
-          <Utensils size={11} style={{ marginRight: 2 }} /> Plan
+          <Utensils size={11} style={{ marginRight: 3 }} /> Plan
+        </button>
+        <button className={subTab === 'recipes' ? 'active' : ''} onClick={() => setSubTab('recipes')} style={{ padding: '8px 4px', fontSize: 11 }}>
+          <BookOpen size={11} style={{ marginRight: 3 }} /> Recipes ({ALL_RECIPES_LIBRARY.length})
         </button>
         <button className={subTab === 'search' ? 'active' : ''} onClick={() => setSubTab('search')} style={{ padding: '8px 4px', fontSize: 11 }}>
-          <Search size={11} style={{ marginRight: 2 }} /> Log
+          <Search size={11} style={{ marginRight: 3 }} /> Log
         </button>
         <button className={subTab === 'diary' ? 'active' : ''} onClick={() => setSubTab('diary')} style={{ padding: '8px 4px', fontSize: 11 }}>
-          <ListChecks size={11} style={{ marginRight: 2 }} /> Diary
+          <ListChecks size={11} style={{ marginRight: 3 }} /> Diary
         </button>
         <button className={subTab === 'supps' ? 'active' : ''} onClick={() => setSubTab('supps')} style={{ padding: '8px 4px', fontSize: 11 }}>
-          <Pill size={11} style={{ marginRight: 2 }} /> Supps
+          <Pill size={11} style={{ marginRight: 3 }} /> Supps
         </button>
         <button className={subTab === 'grocery' ? 'active' : ''} onClick={() => setSubTab('grocery')} style={{ padding: '8px 4px', fontSize: 11 }}>
-          <ShoppingBag size={11} style={{ marginRight: 2 }} /> Shop
+          <ShoppingBag size={11} style={{ marginRight: 3 }} /> Shop
         </button>
       </div>
 
@@ -508,6 +569,291 @@ export const NutritionScreen: React.FC<Props> = ({ nutritionData, onRefresh }) =
           }}
         >
           {toast}
+        </div>
+      )}
+
+      {/* SUBTAB: BROWSABLE 64-RECIPE LIBRARY */}
+      {subTab === 'recipes' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 800 }}>Verified Recipe Library</div>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  Showing <strong style={{ color: 'var(--lime)' }}>{filteredLibraryRecipes.length}</strong> of {ALL_RECIPES_LIBRARY.length} macro-verified recipes
+                </div>
+              </div>
+              <span className="pill pill-lime" style={{ fontSize: 10 }}>
+                4P + 4C + 9F Checked
+              </span>
+            </div>
+
+            {/* Search bar */}
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                className="input"
+                value={recipeSearch}
+                onChange={(e) => setRecipeSearch(e.target.value)}
+                placeholder="Search dish, chicken, salmon, oats, ramadan..."
+                style={{ paddingLeft: 32, fontSize: 12 }}
+              />
+              {recipeSearch && (
+                <button
+                  onClick={() => setRecipeSearch('')}
+                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {/* Category pills */}
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+              {RECIPE_CATEGORIES.map((cat) => {
+                const count =
+                  cat.id === 'all'
+                    ? ALL_RECIPES_LIBRARY.length
+                    : ALL_RECIPES_LIBRARY.filter((r) => r.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    className={`chip ${recipeCategory === cat.id ? 'active' : ''}`}
+                    style={{ padding: '5px 10px', fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}
+                    onClick={() => setRecipeCategory(cat.id)}
+                  >
+                    {cat.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick macro/diet filter pills */}
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {[
+                { id: 'all', label: 'All Filters' },
+                { id: 'high-protein', label: '45g+ Protein' },
+                { id: 'low-cal', label: '≤450 kcal' },
+                { id: 'fast', label: '≤15 min' },
+                { id: 'egg-free', label: 'Egg-Free' },
+                { id: 'dairy-free', label: 'Dairy-Free' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  className={`chip ${recipeQuickFilter === f.id ? 'active' : ''}`}
+                  style={{ padding: '4px 8px', fontSize: 10 }}
+                  onClick={() => setRecipeQuickFilter(f.id as any)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredLibraryRecipes.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 20 }}>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>No recipes match those filters</div>
+              <button
+                className="btn btn-ghost"
+                style={{ marginTop: 10, fontSize: 12 }}
+                onClick={() => {
+                  setRecipeSearch('');
+                  setRecipeCategory('all');
+                  setRecipeQuickFilter('all');
+                }}
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            filteredLibraryRecipes.map((recipe) => {
+              const isOpen = openLibraryRecipeId === recipe.id;
+              const alreadyLogged = logs.some((l) => l.customName === recipe.title);
+              return (
+                <div key={recipe.id} className="card card-interactive">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      {RECIPE_CATEGORIES.find((c) => c.id === recipe.category)?.label ?? recipe.category} · {recipe.prepMin + recipe.cookMin} min · {recipe.difficulty}
+                    </span>
+                    <span className="tabular" style={{ fontSize: 11, fontWeight: 800, color: 'var(--lime)' }}>
+                      {recipe.verifiedTotals.kcal} kcal
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 15, fontWeight: 800, marginTop: 5, lineHeight: 1.25 }}>{recipe.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>{recipe.summary}</div>
+
+                  <div className="tabular" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+                    <strong style={{ color: 'var(--text-primary)' }}>{recipe.verifiedTotals.proteinG}g P</strong> · {recipe.verifiedTotals.carbsG}g C · {recipe.verifiedTotals.fatG}g F ·{' '}
+                    <span style={{ color: '#10B981' }}>{recipe.micros.fiberG}g Fiber</span>
+                  </div>
+
+                  {recipe.tags.length > 0 && (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
+                      {recipe.tags.slice(0, 4).map((t) => (
+                        <span
+                          key={t}
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: 99,
+                            background: 'var(--bg-elevated)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                    <button
+                      className={isOpen ? 'btn btn-blue' : 'btn btn-ghost'}
+                      style={{ flex: 1, padding: '8px 10px', fontSize: 12 }}
+                      onClick={() => setOpenLibraryRecipeId(isOpen ? null : recipe.id)}
+                    >
+                      <BookOpen size={13} /> {isOpen ? 'Hide Recipe' : 'Full Recipe'}
+                    </button>
+                    <button
+                      className={alreadyLogged ? 'btn btn-ghost' : 'btn btn-lime'}
+                      style={{ flex: 1, padding: '8px 10px', fontSize: 12 }}
+                      disabled={busy}
+                      onClick={() => logLibraryRecipe(recipe)}
+                    >
+                      {alreadyLogged ? (
+                        <>
+                          <Check size={13} /> Log Again
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={13} /> 1-Tap Log
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {isOpen && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: 12,
+                        borderRadius: 14,
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="pill pill-blue" style={{ fontSize: 10 }}>
+                          <Clock size={10} /> Prep {recipe.prepMin}m · Cook {recipe.cookMin}m
+                        </span>
+                        <span className="pill pill-lime" style={{ fontSize: 10 }}>
+                          ✓ {recipe.verifiedTotals.kcal} kcal · {recipe.verifiedTotals.proteinG}g P · {recipe.verifiedTotals.carbsG}g C · {recipe.verifiedTotals.fatG}g F
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'rgba(245,158,11,0.10)',
+                          border: '1px solid rgba(245,158,11,0.35)',
+                          fontSize: 11,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong style={{ color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 2 }}>
+                          <AlertTriangle size={12} /> EXACT-CALORIE GUARDRAIL
+                        </strong>
+                        {recipe.hiddenCalorieGuardrail}
+                      </div>
+
+                      {/* Micros */}
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-secondary)', letterSpacing: '0.07em', marginBottom: 6 }}>
+                          MICRONUTRIENT CHECK
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                          {[
+                            { k: 'Fiber', v: `${recipe.micros.fiberG}g`, c: '#10B981' },
+                            { k: 'Sodium', v: `${recipe.micros.sodiumMg}mg`, c: '#F59E0B' },
+                            { k: 'Potassium', v: `${recipe.micros.potassiumMg}mg`, c: 'var(--blue)' },
+                            { k: 'Iron', v: `${recipe.micros.ironMg}mg`, c: '#A855F7' },
+                          ].map((m) => (
+                            <div key={m.k} style={{ background: 'var(--bg-surface)', padding: '6px 4px', borderRadius: 9, textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
+                              <div style={{ fontSize: 9, color: m.c, fontWeight: 800 }}>{m.k.toUpperCase()}</div>
+                              <div className="tabular" style={{ fontSize: 11, fontWeight: 800, marginTop: 2 }}>{m.v}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#38BDF8', fontWeight: 700, marginTop: 6 }}>
+                          ★ {recipe.micros.highlight}
+                        </div>
+                      </div>
+
+                      {/* Exact Weighed Ingredients */}
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--lime)', letterSpacing: '0.07em', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <Scale size={12} /> EXACT WEIGHED INGREDIENTS
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          {recipe.ingredients.map((ing) => (
+                            <div
+                              key={ing.item}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                fontSize: 12,
+                                padding: '7px 9px',
+                                borderRadius: 9,
+                                background: 'var(--bg-surface)',
+                                border: '1px solid var(--border-subtle)',
+                                gap: 8,
+                              }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600 }}>
+                                  {ing.item}
+                                  {ing.note && <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}> ({ing.note})</span>}
+                                </div>
+                                {ing.kcal > 0 && (
+                                  <div className="tabular" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                    {ing.kcal} kcal · {ing.proteinG}g P · {ing.carbsG}g C · {ing.fatG}g F
+                                  </div>
+                                )}
+                              </div>
+                              <strong className="tabular" style={{ color: 'var(--lime)', flexShrink: 0 }}>
+                                {ing.amount}
+                              </strong>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Step-by-Step Instructions */}
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', letterSpacing: '0.07em', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <ChefHat size={12} /> STEP-BY-STEP COOKING INSTRUCTIONS
+                        </div>
+                        <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, lineHeight: 1.5 }}>
+                          {recipe.steps.map((step, i) => (
+                            <li key={i} style={{ color: 'var(--text-primary)' }}>
+                              {step}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 
